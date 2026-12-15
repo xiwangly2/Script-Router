@@ -6,7 +6,7 @@
  *  - Workers / Pages：getContent 用 env.ASSETS.fetch() 实现
  *  - Vercel Edge / Netlify：getContent 查 tools/build-assets.mjs 生成的
  *    src/generated-assets.ts（构建时从 index.html + scripts/ 生成）
- *  - Go 版 main.go：不走这里，继续用原来的 os.ReadFile，行为不变
+ *  - Go 版 main.go 独立提供同样的入口模板替换
  *
  * getContent(path) 的 path 是 "index.html" 或 "scripts/arch.sh" 这类相对路径。
  */
@@ -43,22 +43,39 @@ function isSafeName(name: string, ext: ".sh" | ".ps1"): boolean {
   return name.endsWith(ext) || (ext === ".sh" && name === "main.bash");
 }
 
-export async function handleRequest(request: Request, getContent: GetContent): Promise<Response> {
+// Edge platforms route the request URL to a bound domain. Never interpolate
+// Host or forwarded headers into an executable shell script.
+function scriptOrigin(url: URL, override?: string): string | null {
+  const raw = override || url.origin;
+  if (!/^https?:\/\/(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[a-f0-9:.]+\])(?::\d{1,5})?\/?$/i.test(raw)) return null;
+  try {
+    const origin = new URL(raw);
+    return origin.port === "0" ? null : origin.origin;
+  } catch {
+    return null;
+  }
+}
+
+export async function handleRequest(request: Request, getContent: GetContent, override?: string): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method Not Allowed", { status: 405 });
   }
   const isHead = request.method === "HEAD";
   const url = new URL(request.url);
   const source = getSource(request);
+  const origin = scriptOrigin(url, override);
+  if (!origin) return new Response("Invalid Script-Router origin", { status: override ? 500 : 400 });
+  const render = (text: string) => text.replace("__SCRIPT_ROUTER_ORIGIN__", origin);
 
   // 浏览器：原逻辑是任意路径都返回 index.html，保留这一点。
   if (source === "browser") {
     const html = await getContent("index.html");
     if (html === null) return new Response("Internal Server Error", { status: 500 });
-    return new Response(isHead ? null : html, {
+    return new Response(isHead ? null : render(html), {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-store",
+        "Vary": "User-Agent",
       },
     });
   }
@@ -76,12 +93,14 @@ export async function handleRequest(request: Request, getContent: GetContent): P
   const content = await getContent(`scripts/${rawName}`);
   if (content === null) return new Response("File Not Found", { status: 404 });
 
+  const isMenu = rawName === "index.sh" || rawName === "main.bash";
   const headers: Record<string, string> = {
     "Content-Type": source === "powershell" ? "text/plain" : "application/octet-stream",
     // 换源 / 快捷命令入口，更新要立即生效，不做长缓存。
-    "Cache-Control": "no-cache",
+    "Cache-Control": isMenu ? "no-store" : "no-cache",
+    "Vary": "User-Agent",
   };
   if (source === "shell") headers["Content-Disposition"] = `attachment; filename="${rawName}"`;
 
-  return new Response(isHead ? null : content, { status: 200, headers });
+  return new Response(isHead ? null : isMenu ? render(content) : content, { status: 200, headers });
 }

@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <meta name="script-router-origin" content="__SCRIPT_ROUTER_ORIGIN__">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Script-Router · Linux 脚本工具箱</title>
   <meta name="description" content="查找和复制 Linux 常用脚本。管理 kdump 和 Swap，配置 Docker、frp 和服务器，查看菜单用法。">
@@ -222,7 +223,7 @@
           </div>
           <div class="terminal-line row">
             <span class="prompt" aria-hidden="true">$</span>
-            <pre><code id="start">bash &lt;(curl -fsSL https://k7s.top)</code></pre>
+            <pre><code id="start"></code></pre>
             <button class="copy" aria-label="复制菜单命令" title="复制菜单命令"><svg class="icon"><use href="#copy"/></svg><span>复制</span></button>
           </div>
         </div>
@@ -322,7 +323,9 @@
     </article>
   </template>
   <script>
-    const origin = 'https://k7s.top';
+    // The unprocessed HTML also works when served by a static preview server.
+    const configured = document.querySelector('meta[name="script-router-origin"]').content;
+    const origin = configured.startsWith('__') || !configured ? location.origin : configured;
     const docs = 'https://github.com/xiwangly2/Script-Router#';
     const run = (file, args = '') => `bash <(curl -fsSL ${origin}/${file}.sh)${args ? ' ' + args : ''}`;
     const download = file => `curl -fsSL ${origin}/${file}.sh -o ${file}.sh`;
@@ -548,7 +551,15 @@
       $('#notice').textContent = ok ? '命令已复制' : '已选中命令，请手动复制';
       timer = setTimeout(resetFeedback, ok ? 1800 : 4000);
     });
-    render();
+    if (/^https?:\/\/(?:[a-z0-9.-]+|\[[a-f0-9:.]+\])(?::\d+)?$/i.test(origin)) {
+      $('#start').textContent = launch.curl;
+      render();
+    } else {
+      $('.terminal-top').remove();
+      $('.terminal .copy').remove();
+      $('.tools').style.display = 'none';
+      $('#start').textContent = '请通过 HTTP 或 HTTPS 打开本站。';
+    }
   </script>
 </body>
 </html>

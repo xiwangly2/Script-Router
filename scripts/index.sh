@@ -1,5 +1,13 @@
 #!/bin/sh
 
+# Filled in per response. For an unrendered checkout, set SCRIPT_ROUTER_ORIGIN.
+router_origin=${SCRIPT_ROUTER_ORIGIN:-'__SCRIPT_ROUTER_ORIGIN__'}
+router_origin=${router_origin%/}
+case "$router_origin" in
+  https://?*|http://?*) ;;
+  *) echo "Set SCRIPT_ROUTER_ORIGIN to the URL of your trusted Script-Router server." >&2; exit 1 ;;
+esac
+
 # Check if curl or wget is installed on the system
 if command -v curl >/dev/null 2>&1; then
   # Use curl to fetch the script from the remote
@@ -25,8 +33,8 @@ fi
 
 tmp_dir=$(mktemp -d) || exit 1
 trap 'rm -f "$tmp_dir/raw" "$tmp_dir/menu"; rmdir "$tmp_dir"' 0
-if ! $download_command "$tmp_dir/raw" "https://k7s.top/main.bash"; then
+if ! $download_command "$tmp_dir/raw" "$router_origin/main.bash"; then
   echo "Failed to download the menu." >&2
   exit 1
 fi
-tr -d '\r' < "$tmp_dir/raw" > "$tmp_dir/menu" && bash "$tmp_dir/menu"
+tr -d '\r' < "$tmp_dir/raw" > "$tmp_dir/menu" && SCRIPT_ROUTER_ORIGIN="$router_origin" bash "$tmp_dir/menu"

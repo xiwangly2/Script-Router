@@ -10,6 +10,7 @@ import { tryShortLink } from "./short";
 
 interface Env {
   ASSETS: Fetcher;
+  SCRIPT_ROUTER_ORIGIN?: string;
   DB?: D1Database;
   SHORT_CACHE?: KVNamespace;
   SHORT_TOKEN?: string;
@@ -25,6 +26,6 @@ export default {
       if (!res.ok) return null;
       return await res.text();
     };
-    return handleRequest(request, getContent);
+    return handleRequest(request, getContent, env.SCRIPT_ROUTER_ORIGIN);
   },
 } satisfies ExportedHandler<Env>;

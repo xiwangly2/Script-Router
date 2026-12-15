@@ -1,8 +1,12 @@
 #!/bin/bash
 
-# Here you may need to specify the URL again
-download_url="https://k7s.top/"
-# Run with bash <(curl -fsSL https://k7s.top)
+# Also works when main.bash is downloaded directly or run from a checkout.
+router_origin=${SCRIPT_ROUTER_ORIGIN:-'__SCRIPT_ROUTER_ORIGIN__'}
+router_origin=${router_origin%/}
+case "$router_origin" in
+  https://?*|http://?*) ;;
+  *) echo "Set SCRIPT_ROUTER_ORIGIN to the URL of your trusted Script-Router server." >&2; exit 1 ;;
+esac
 
 # Check if curl or wget is installed on the system
 if command -v curl >/dev/null 2>&1; then
@@ -26,7 +30,7 @@ function execute_script() (
   local script_name=$1 tmp_dir
   tmp_dir=$(mktemp -d) || exit 1
   trap 'rm -f "$tmp_dir/raw" "$tmp_dir/script"; rmdir "$tmp_dir"' EXIT
-  if ! $download_command "$tmp_dir/raw" "${download_url}$script_name"; then
+  if ! $download_command "$tmp_dir/raw" "$router_origin/$script_name"; then
     echo "Failed to download $script_name." >&2
     exit 1
   fi

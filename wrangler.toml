@@ -3,6 +3,10 @@ main = "src/worker.ts"
 compatibility_date = "2026-11-21"
 compatibility_flags = ["nodejs_compat"]
 
+# 直接绑定新域名即可跟随访问地址。若需要统一指定脚本的公网地址，可设置：
+# [vars]
+# SCRIPT_ROUTER_ORIGIN = "https://scripts.example.org"
+
 # 构建：先跑 npm run build（tools/build-assets.mjs），
 # 只把 index.html 和 scripts/ 下的主菜单、.sh、.ps1 文件复制到 dist/，
 # 再部署。没有这一步，dist/ 在 CI 里不存在，部署会失败。
@@ -46,12 +50,6 @@ migrations_dir = "migrations"
 [[kv_namespaces]]
 binding = "SHORT_CACHE"
 # id = "已有命名空间才填，填了就不用自动创建"
-
-# 自定义域名 k7s.top：在 Dashboard -> Workers -> script-router -> Settings -> Domains 里绑，
-# 或取消下面注释（域名需已托管在 Cloudflare）：
-# routes = [
-#   { pattern = "k7s.top", custom_domain = true },
-# ]
 
 [observability]
 enabled = true

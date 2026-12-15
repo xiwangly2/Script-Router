@@ -8,6 +8,7 @@ import { handleRequest } from "../src/router";
 
 interface Env {
   ASSETS: Fetcher;
+  SCRIPT_ROUTER_ORIGIN?: string;
 }
 
 export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
@@ -17,5 +18,5 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     if (!res.ok) return null;
     return await res.text();
   };
-  return handleRequest(request, getContent);
+  return handleRequest(request, getContent, env.SCRIPT_ROUTER_ORIGIN);
 };

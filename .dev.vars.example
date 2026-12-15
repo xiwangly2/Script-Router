@@ -2,3 +2,5 @@
 # SHORT_TOKEN 是创建短链接的 token，线上用 `npx wrangler secret put SHORT_TOKEN` 设置，
 # 不要写进 wrangler.toml 的 [vars] 里（[vars] 是明文、会随代码部署）。
 SHORT_TOKEN=换成你自己的随机字符串
+# 留空时脚本和首页使用请求所在的站点。固定下载地址时取消下一行注释。
+# SCRIPT_ROUTER_ORIGIN=https://scripts.example.org

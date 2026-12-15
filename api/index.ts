@@ -8,8 +8,10 @@
 import { handleRequest } from "../src/router";
 import { FILES } from "../src/generated-assets";
 
+declare const process: { env: { SCRIPT_ROUTER_ORIGIN?: string } };
+
 export const config = { runtime: "edge" };
 
 export default async function handler(request: Request): Promise<Response> {
-  return handleRequest(request, async (path) => FILES[path] ?? null);
+  return handleRequest(request, async (path) => FILES[path] ?? null, process.env.SCRIPT_ROUTER_ORIGIN);
 }

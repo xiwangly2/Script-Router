@@ -2,32 +2,38 @@
 
 一条命令打开 Linux 脚本菜单。用浏览器访问 **[k7s.top](https://k7s.top/)** 可以按用途查找命令、切换参数和一键复制。网页只复制命令，执行前请在目标机器的终端里核对内容。
 
-[快速开始](#start) · [菜单速查](#menu) · [kdump 与 Swap](#memory) · [重启排查](#kexec) · [frp](#frp) · [镜像与集群](#images) · [短链接](#links) · [部署](#deploy)
+[快速开始](#start) · [菜单速查](#menu) · [kdump 与 Swap](#memory) · [重启排查](#kexec) · [frp](#frp) · [镜像与集群](#images) · [短链接](#links) · [换域名与部署](#deploy)
 
 <a id="start"></a>
 ## 快速开始
 
-在 Bash 终端中任选一种。需要交互时请保留终端输入，不要把脚本通过管道喂给 `bash`。
+**最简单的用法是打开上方网站，直接复制首页命令。** 网页会使用当前站点的地址。下面的示例共用一个 Bash 变量，使用自建站点时只改这一行。地址不带末尾斜杠。
 
 ```bash
-bash <(curl -fsSL https://k7s.top)
+ROUTER_URL=https://k7s.top
+```
+
+在同一终端任选以下一种方式启动。需要交互时请保留终端输入，不要把脚本通过管道喂给 `bash`。
+
+```bash
+bash <(curl -fsSL "${ROUTER_URL:?}")
 ```
 
 ```bash
-bash <(wget -qO- https://k7s.top)
+bash <(wget -qO- "${ROUTER_URL:?}")
 ```
 
 需要管理员权限时，可先下载、阅读，再用 `sudo` 运行。请在自己可控的目录内操作，`-o` 会覆盖同名文件。
 
 ```bash
-curl -fsSL https://k7s.top/main.bash -o main.bash && less main.bash
+curl -fsSL "${ROUTER_URL:?}/main.bash" -o main.bash && less main.bash
 ```
 
 ```bash
 sudo bash main.bash
 ```
 
-根路径会根据请求客户端分流。curl 和 wget 拿到 [index.sh](scripts/index.sh)，它会再下载 [main.bash](scripts/main.bash)。浏览器看到命令页，PowerShell 拿到 [index.ps1](scripts/index.ps1)，目前仅输出问候语。查看单个脚本请用下方源码链接或在终端执行 `curl -fsSL https://k7s.top/arch.sh`。
+根路径会根据请求客户端分流。curl 和 wget 拿到 [index.sh](scripts/index.sh)，它会再下载 [main.bash](scripts/main.bash)。浏览器看到命令页，PowerShell 拿到 [index.ps1](scripts/index.ps1)，目前仅输出问候语。查看单个脚本请用下方源码链接或在终端执行 `curl -fsSL "${ROUTER_URL:?}/arch.sh"`。
 
 <a id="menu"></a>
 ## 菜单速查
@@ -55,7 +61,7 @@ sudo bash main.bash
 ### 不进菜单查看架构
 
 ```bash
-bash <(curl -fsSL https://k7s.top/arch.sh)
+bash <(curl -fsSL "${ROUTER_URL:?}/arch.sh")
 ```
 
 ### 软件源
@@ -63,7 +69,7 @@ bash <(curl -fsSL https://k7s.top/arch.sh)
 先检查脚本中与你的发行版对应的分支，备份软件源配置。版本编号来自脚本，旧版本镜像可能已下线。
 
 ```bash
-curl -fsSL https://k7s.top/setup_sources.sh -o setup_sources.sh && less setup_sources.sh
+curl -fsSL "${ROUTER_URL:?}/setup_sources.sh" -o setup_sources.sh && less setup_sources.sh
 ```
 
 确认后用 `sudo bash setup_sources.sh` 打开选择界面。`1` Ubuntu 22.04 和 `2` Debian 12 目前都把清华镜像域名替换为 `deb.debian.org`，只处理 `/etc/apt/sources.list`。**请跳过 Ubuntu 分支**，Debian 用户也要检查仓库路径和新版 `.sources` 文件。
@@ -92,7 +98,7 @@ cd yay && less PKGBUILD
 先看内核报告的实际预留量。若为 0，当前没有这部分内存可回收。[腾讯云社区示例](https://cloud.tencent.com/developer/article/2381722)中 4 GiB 的机器预留了 512 MiB，具体取决于内核参数和机器配置。
 
 ```bash
-curl -fsSL https://k7s.top/kdump.sh -o kdump.sh && sudo bash kdump.sh --check
+curl -fsSL "${ROUTER_URL:?}/kdump.sh" -o kdump.sh && sudo bash kdump.sh --check
 ```
 
 脚本移除启动参数 `crashkernel=`，保留当前内核和服务状态，不卸载软件、不自动重启。**重启后将失去 kdump 内核崩溃转储能力。** 需要排查内核故障的机器请保留预留。操作前请确认有云控制台或救援入口。
@@ -147,7 +153,7 @@ sudo touch /no-kexec-reboot
 ### 10 · 管理 Swap
 
 ```bash
-curl -fsSL https://k7s.top/swap.sh -o swap.sh && bash swap.sh --check
+curl -fsSL "${ROUTER_URL:?}/swap.sh" -o swap.sh && bash swap.sh --check
 ```
 
 开启后立即生效并写入 `fstab`，也可指定 `512M`、`2G` 等。开启和移除都可以加 `-y` 跳过确认。
@@ -188,7 +194,7 @@ Linux 回归测试可在允许用户命名空间的环境中运行 `bash tests/m
 先下载并审阅所需的文件。以下示例使用统一服务端安装器。
 
 ```bash
-curl -fsSL https://k7s.top/frps-unified.sh -o frps-unified.sh && less frps-unified.sh
+curl -fsSL "${ROUTER_URL:?}/frps-unified.sh" -o frps-unified.sh && less frps-unified.sh
 ```
 
 ```bash
@@ -200,9 +206,9 @@ sudo bash frps-unified.sh --auth token --mirror official
 单独的服务端和客户端安装器不提供上面的参数选择。下载后只执行对应角色的文件。
 
 ```bash
-curl -fsSL https://k7s.top/frps.sh -o frps.sh
-curl -fsSL https://k7s.top/frps-oidc.sh -o frps-oidc.sh
-curl -fsSL https://k7s.top/frpc.sh -o frpc.sh
+curl -fsSL "${ROUTER_URL:?}/frps.sh" -o frps.sh
+curl -fsSL "${ROUTER_URL:?}/frps-oidc.sh" -o frps-oidc.sh
+curl -fsSL "${ROUTER_URL:?}/frpc.sh" -o frpc.sh
 ```
 
 服务端二选一执行 `sudo bash frps.sh` 或 `sudo bash frps-oidc.sh`。客户端先配置好目标服务地址和认证信息，再运行 `sudo bash frpc.sh`。以下 systemd 示例中，客户端请将 `frps` 替换为 `frpc`。
@@ -228,8 +234,8 @@ sudo systemctl daemon-reload
 以下文件来自特定测试环境，建议只下载到本地审阅。
 
 ```bash
-curl -fsSL https://k7s.top/init-once.sh -o init-once.sh
-curl -fsSL https://k7s.top/k8s.sh -o k8s.sh
+curl -fsSL "${ROUTER_URL:?}/init-once.sh" -o init-once.sh
+curl -fsSL "${ROUTER_URL:?}/k8s.sh" -o k8s.sh
 ```
 
 - [init-once.sh](scripts/init-once.sh) 适用于制作 Debian 测试镜像。在克隆环境核对网络和包管理配置后，用 `sudo bash init-once.sh` 注册 systemd 服务。下次启动时会修改主机名、machine-id 和网络接口地址，更新系统、删除自身并再次重启。不要在依赖固定 MAC 或远程连接的业务机上直接运行。
@@ -238,7 +244,7 @@ curl -fsSL https://k7s.top/k8s.sh -o k8s.sh
 <a id="links"></a>
 ## 短链接（仅 Cloudflare Workers）
 
-`k7s.top/aB3x` 这种 4 位短链，印广告、贴海报、口头报都够短。
+`/aB3x` 这种 4 位短链，印广告、贴海报、口头报都够短。
 D1 是真数据（`code, target, expires_at, clicks`），KV 只做跳转缓存，
 过期自动清。Pages / Vercel / Netlify 没有 D1/KV，所以短链接只在
 Workers 上生效，其他平台还是只走脚本路由。
@@ -293,7 +299,40 @@ unset SHORT_TOKEN
 <a id="deploy"></a>
 ## 部署 Script-Router
 
-自建站点时请同步修改 `scripts/index.sh`、`scripts/main.bash` 和 `index.html` 中的 `k7s.top`，以免菜单或复制的命令继续请求公共站点。
+### 域名切换与反向代理
+
+Cloudflare Workers / Pages、Vercel 和 Netlify 默认按平台路由的请求地址生成首页命令、入口脚本和主菜单。新域名绑定到同一服务后，无需改代码。旧域名和新域名可同时使用，单独请求 `/main.bash` 也会跟随当前域名。浏览器和终端都使用完整的协议、域名与端口。服务忽略客户端传来的 `X-Forwarded-Host` 和 `X-Forwarded-Proto`。
+
+| 使用场景 | 配置 |
+|---|---|
+| 托管平台自动跟随域名 | 保持 `SCRIPT_ROUTER_ORIGIN` 未设置。绑定新域名并配置 HTTPS，迁移后更新文档顶部的公开站点地址和示例变量 |
+| 固定下载地址 | 在服务端设置 `SCRIPT_ROUTER_ORIGIN=https://scripts.example.org`。首页和菜单始终使用此地址。Worker / Pages 使用环境绑定，Vercel / Netlify 使用函数环境变量 |
+| Go / Docker 直连 | 默认允许 localhost、回环地址、当前连接的本机 IP，以及与 TLS SNI 匹配的主机名。对外提供域名时请配置下方的允许列表或固定地址 |
+| Go / Docker 反向代理 | 让代理保留原始 `Host`（含非默认端口），在后端配置 `SCRIPT_ROUTER_ALLOWED_ORIGINS`。使用配置中的协议，不依赖代理到后端的连接协议。未匹配的首页和菜单请求返回 421 |
+
+地址只接受 HTTP(S) 站点根地址，不带用户名、密码、路径、查询串或锚点。公网建议使用 HTTPS。单一固定地址优先于允许列表。示例中 Go 进程监听本地 HTTP 端口，代理负责 HTTPS。
+
+```bash
+SCRIPT_ROUTER_ALLOWED_ORIGINS=https://old.example.org,https://new.example.org:8443 \
+  ./script-router -addr 127.0.0.1:28789
+```
+
+使用 systemd 时在 `[Service]` 中加入 `Environment="SCRIPT_ROUTER_ORIGIN=https://scripts.example.org"`，或按上例设置允许列表。Docker 在镜像名前加入 `-e SCRIPT_ROUTER_ORIGIN=https://scripts.example.org`。更新设置后重新部署或重启该服务。
+
+直接从源码目录运行原始脚本时，没有服务端生成的站点地址。用下方变量指定可信站点，它也可以覆盖以前下载的入口脚本中保存的地址。旧脚本若来自域名自适应功能上线前，请重新下载。
+
+```bash
+SCRIPT_ROUTER_ORIGIN="${ROUTER_URL:?}" bash scripts/index.sh
+```
+
+换域名后可执行下方只读检查。两处输出都应指向目标站点。已分享的旧短链仍需要保留旧域名或配置跳转。短链接 API 的返回地址继续跟随访问域名，不受脚本地址覆盖设置影响。
+
+```bash
+curl -fsSL "${ROUTER_URL:?}/" | grep '^router_origin='
+curl -fsSL "${ROUTER_URL:?}/main.bash" | grep '^router_origin='
+```
+
+### 服务部署
 Serverless 路由逻辑在 `src/router.ts`，各平台入口提供不同的读文件方式。Go 版入口在 `main.go`。
 
 | 平台 | 怎么选 | 需要填的 |
@@ -318,10 +357,10 @@ npm run build        # 生成 dist/ + src/generated-assets.ts（Vercel/Netlify �
 验证（部署后）：
 
 ```bash
-curl -A "curl/8.0.1" https://k7s.top/ | head
-curl -A "wget/1.21" https://k7s.top/arch.sh | head
-curl -A "WindowsPowerShell/7.4" https://k7s.top/ | head
-curl -A "Mozilla/5.0" https://k7s.top/ | head
+curl -A "curl/8.0.1" "${ROUTER_URL:?}/" | head
+curl -A "wget/1.21" "${ROUTER_URL:?}/arch.sh" | head
+curl -A "WindowsPowerShell/7.4" "${ROUTER_URL:?}/" | head
+curl -A "Mozilla/5.0" "${ROUTER_URL:?}/" | head
 ```
 
 ### Go 服务
@@ -368,7 +407,7 @@ journalctl -u Script-Router -n 50 --no-pager
 curl -fsS http://127.0.0.1:28789/arch.sh
 ```
 
-使用 Docker 运行已构建的镜像
+使用 Docker 通过本机回环地址运行已构建的镜像
 
 ```bash
 docker run -d --restart=always --name script-router -p 127.0.0.1:28789:8080 ghcr.io/xiwangly2/script-router:main
@@ -378,4 +417,4 @@ docker run -d --restart=always --name script-router -p 127.0.0.1:28789:8080 ghcr
 
 这个项目是我突发奇想折腾出来的。当时玩的虚拟机实在太多了，一个一个改东西太麻烦，于是索性自己手搓了一个 Shell。后来发现 GitHub 上已经有大佬写好现成的了……不过练练手也不错。
 
-原域名 `vs8.top` 已暂停解析，当前使用 [k7s.top](https://k7s.top/)。换源工具也可以参考 [LinuxMirrors](https://github.com/SuperManito/LinuxMirrors)。
+原域名 `vs8.top` 已暂停解析，最新地址见文档顶部。换源工具也可以参考 [LinuxMirrors](https://github.com/SuperManito/LinuxMirrors)。
