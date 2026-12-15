@@ -1,75 +1,554 @@
-<!DOCTYPE html>
-<html lang="en">
-
+<!doctype html>
+<html lang="zh-CN">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Responsive Bookmark Index</title>
-
-  <!-- Bootstrap CSS -->
-  <link
-          href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css"
-          rel="stylesheet"
-          integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN"
-          crossorigin="anonymous"
-  >
-
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Script-Router · Linux 脚本工具箱</title>
+  <meta name="description" content="查找和复制 Linux 常用脚本。管理 kdump 和 Swap，配置 Docker、frp 和服务器，查看菜单用法。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='9' fill='%23ff642e'/%3E%3Cpath d='m8 10 8 8-8 8m10-1h10' fill='none' stroke='white' stroke-width='3'/%3E%3C/svg%3E">
   <style>
-    ul {
-      list-style-type: none;
-      padding: 0;
+    :root {
+      --paper:#f9f9f6; --ink:#212422; --muted:#616662; --line:#dfdfd9;
+      --orange:#ff602b; --rust:#b4380c; --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+      font:16px/1.55 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+      color:var(--ink); background:var(--paper);
     }
-
-    li {
-      margin-bottom: 10px;
+    * { box-sizing:border-box }
+    body,h1,h2,p,pre { margin:0 }
+    button,input,select { font:inherit; color:inherit }
+    button,summary,select { cursor:pointer }
+    button { border:none; background:none; padding:0 }
+    a { color:inherit; text-decoration:none }
+    a:hover,summary:hover { color:var(--rust) }
+    :focus-visible { outline:3px solid #f77b48; outline-offset:3px }
+    svg { display:block }
+    .icon { width:18px; height:18px; flex:none; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round }
+    .wrap { width:min(1120px,90%); margin:auto }
+    .row { display:flex; align-items:center; gap:8px }
+    .spread { justify-content:space-between }
+    header { border-bottom:1px solid var(--line); background:#fffefa }
+    header>.wrap { min-height:74px }
+    .wordmark { gap:11px; font:bold 22px/1.1 var(--mono); letter-spacing:-1.2px }
+    .logo { width:36px; height:36px; background:var(--orange); display:grid; place-items:center; border-radius:10px; color:white }
+    .logo .icon { width:25px; height:25px; stroke-width:2.6 }
+    nav { font-size:14px; font-weight:550 }
+    nav.row { gap:30px }
+    details { position:relative }
+    summary { list-style:none }
+    summary::-webkit-details-marker { display:none }
+    summary .icon,.pick .icon { width:14px; height:14px }
+    [open] summary .icon { transform:rotate(180deg) }
+    .bookmarks { position:absolute; z-index:2; top:calc(100% + 12px); right:0; width:170px; background:white; border:1px solid var(--line); border-radius:12px; padding:6px; box-shadow:0 10px 25px #2a201014 }
+    .bookmarks a { padding:10px; display:block; border-radius:7px }
+    .bookmarks a:hover { background:var(--paper) }
+    .github { padding:8px 14px; background:var(--ink); border-radius:9px; color:#fff; font-weight:600 }
+    .github:hover { background:#474b48; color:#fff }
+    .hero { display:grid; grid-template-columns:58% 42%; align-items:center; padding:42px 0 45px; position:relative }
+    h1 { font-size:clamp(36px,4vw,54px); letter-spacing:-.045em; line-height:1.22; font-weight:790 }
+    h1::after { content:""; display:inline-block; margin-left:.15em; width:.43em; height:.11em; background:var(--orange) }
+    .subtitle { margin:14px 0 25px; color:var(--muted); line-height:1.8 }
+    .art { position:relative; align-self:stretch; display:grid; place-items:center }
+    .art::before { content:""; position:absolute; inset:-20px -3% -20px 3%; background:radial-gradient(#b8b7ad 1px,transparent 1.15px) 50% 50%/15px 15px; mask-image:radial-gradient(ellipse,#000 10%,transparent 73%) }
+    .art>svg { position:absolute; width:95%; max-height:116%; left:6% }
+    .terminal { background:#222526; color:#fff; border:1px solid #191c1d; border-radius:15px; box-shadow:0 9px 16px -9px #161c2563; overflow:hidden }
+    .terminal-top { padding:0 21px; background:#2c3031; border-bottom:1px solid #ffffff10; color:#babebb; font:14px var(--mono) }
+    .tabs { gap:25px }
+    .tabs button { padding:13px 1px 11px; border-bottom:2px solid transparent }
+    .tabs button[aria-pressed=true] { color:white; border-bottom-color:var(--orange) }
+    .tabs button:hover { color:white }
+    .lang { text-transform:uppercase; font-size:11px; letter-spacing:1px }
+    pre { font:14px/1.65 var(--mono); white-space:pre-wrap; overflow-wrap:anywhere; min-width:0 }
+    code,kbd { font-family:var(--mono) }
+    .terminal pre { font-size:clamp(14px,1.35vw,18px) }
+    .prompt { color:#ff8654; font:600 18px/1.65 var(--mono); user-select:none }
+    .terminal-line { padding:20px 18px 20px 22px; gap:12px }
+    .terminal-line pre { flex:1 }
+    .copy { display:inline-flex; gap:7px; align-items:center; justify-content:center; flex:none; color:#515955; min-width:38px; min-height:38px; border-radius:7px; transition:background .15s,color .15s }
+    .copy:hover { color:var(--ink); background:#e4e6e0 }
+    .terminal .copy { background:var(--orange); color:white; padding:0 15px; font-size:14px; font-weight:650; min-height:40px }
+    .terminal .copy:hover { background:#e54917 }
+    .copy[data-copied] { color:#137c54; background:#def5e8 }
+    .copy[data-copied] use { display:none }
+    .copy[data-copied] svg { background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%23137c54' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 13 5 5L20 6'/%3E%3C/svg%3E") }
+    .tools { border-bottom:1px solid #d9dad4; margin-bottom:24px }
+    .filters { display:flex; gap:27px; overflow:auto; scrollbar-width:none; margin-bottom:-1px }
+    .filters button { padding:17px 0 15px; font-weight:540; font-size:15px; color:var(--muted); white-space:nowrap; border-bottom:3px solid transparent }
+    .filters button:hover { color:var(--rust) }
+    .filters button[aria-pressed=true] { color:var(--ink); font-weight:700; border-color:var(--orange) }
+    .search { width:245px; border:1px solid #d9dcd6; border-radius:9px; padding:0 10px 0 12px; background:white; color:#737a74; margin-bottom:10px }
+    .search:focus-within { border-color:var(--orange); box-shadow:0 0 0 3px #ff602b16 }
+    input { width:100%; min-width:0; height:39px; background:none; border:none; font-size:14px; color:var(--ink) }
+    input:focus-visible { outline:none }
+    kbd { border:1px solid var(--line); color:#848880; border-radius:4px; padding:0 6px; font-size:12px }
+    .cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }
+    article { display:flex; flex-direction:column; border-radius:14px; padding:21px 22px 20px; border:1px solid #e0e1dc; background:white; box-shadow:0 2px 3px #1e251703; scroll-margin:20px }
+    article:hover { border-color:#c6cac2 }
+    .heading { gap:11px; flex-wrap:wrap }
+    h2 { font-size:18px; line-height:1.35; letter-spacing:-.02em; font-weight:670 }
+    .category { display:grid; place-items:center; width:36px; height:36px; border-radius:10px; background:#fff0e6; color:#d4541d }
+    .category .icon { width:21px; height:21px }
+    .teal { background:#e0f5ef; color:#0a8064 }
+    .blue { background:#e6f1ff; color:#2769bf }
+    .violet { background:#f0eafd; color:#7947be }
+    .pick,.label { margin-left:auto; font-size:13px; color:#59615d; border-radius:7px }
+    .pick { position:relative; display:flex; align-items:center }
+    .pick .icon { position:absolute; right:9px; pointer-events:none }
+    select { appearance:none; border:1px solid #e1e3dd; padding:5px 28px 5px 10px; background:#fff; border-radius:7px }
+    select:hover { border-color:#a5aba2 }
+    .label { font:13px var(--mono); background:var(--paper); padding:6px 10px }
+    article p { margin:13px 0 17px; font-size:14px; line-height:1.7; color:var(--muted) }
+    article p a { white-space:nowrap; color:var(--rust); text-decoration:underline; text-underline-offset:3px }
+    .snippet { margin-top:auto; border-radius:9px; background:#f5f6f3; padding:9px 8px 9px 15px; color:#262c2a; min-height:56px }
+    .snippet pre { font-size:13.5px }
+    .empty { text-align:center; padding:65px 10px; color:var(--muted) }
+    .empty button { margin-left:8px; color:var(--rust); text-decoration:underline }
+    footer { margin-top:46px; border-top:1px solid var(--line); padding:24px 0 32px; color:var(--muted); font-size:13px }
+    footer a { text-decoration:underline; text-underline-offset:3px }
+    #notice { position:fixed; bottom:26px; left:50%; transform:translateX(-50%); background:#212422; color:white; border-radius:9px; font-size:14px; text-align:center; width:max-content; max-width:90%; box-shadow:0 8px 25px #2222 }
+    #notice:not(:empty) { padding:10px 18px }
+    @media (max-width:980px) {
+      .hero { grid-template-columns:63% 37% }
+      .art>svg { left:3%; width:104% }
+      .filters { gap:18px }
+      .search { width:195px }
+      article { padding:18px }
+      .cards { gap:14px }
     }
-
-    ul ul {
-      margin-left: 20px;
+    @media (max-width:820px) {
+      nav.row { gap:16px }
+      .hero { grid-template-columns:1fr; padding:36px 0 }
+      .art { display:none }
+      .tools { flex-direction:column-reverse; align-items:stretch; gap:0; margin-bottom:18px }
+      .search { width:100%; margin:0 }
+      .filters { gap:24px }
+      .cards { grid-template-columns:minmax(0,1fr) }
+      .terminal pre { font-size:16px }
+      .snippet pre { font-size:14px }
+      input { font-size:16px }
+    }
+    @media (max-width:580px) {
+      header>.wrap { min-height:62px }
+      .wordmark { font-size:18px; gap:7px }
+      .logo { width:30px; height:30px; border-radius:8px }
+      .logo .icon { width:20px }
+      nav.row { gap:12px; font-size:13px }
+      nav .document .icon,.github span,kbd { display:none }
+      .github { padding:6px }
+      .github svg { width:17px; height:17px }
+      .hero { padding:30px 0 26px }
+      h1 { font-size:clamp(26px,7.4vw,38px) }
+      .subtitle { font-size:14px; margin:9px 0 18px; max-width:74% }
+      .art { display:block; position:absolute; width:27%; height:90px; top:21px; right:-1% }
+      .art>svg { width:100%; top:1%; left:0; height:100% }
+      .tabs { gap:19px }
+      .terminal-top { padding:0 15px; font-size:13px }
+      .terminal-line { padding:14px 12px; gap:7px }
+      .terminal pre,.snippet pre { font-size:13px }
+      .terminal .copy { padding:0 10px }
+      .terminal .copy span,.prompt { display:none }
+      .filters { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; margin:12px 0 0; padding-bottom:10px }
+      .filters button { border:none; border-radius:7px; padding:8px 2px }
+      .filters button[aria-pressed=true] { background:#ffeadf; color:#ab350c }
+      .filters button { font-size:14px }
+      .cards { gap:12px }
+      article { padding:16px }
+      .heading { gap:8px }
+      h2 { font-size:16px }
+      .category { width:31px; height:31px; border-radius:8px }
+      .category .icon { width:18px; height:18px }
+      .pick,.label { font-size:12px }
+      select { padding-left:8px; min-height:34px }
+      .snippet { padding:8px 6px 8px 12px }
+      article p { margin:10px 0 13px }
+      footer.row { flex-wrap:wrap }
+    }
+    @media (max-width:375px) {
+      nav .document .icon { display:block }
+      .document span { display:none }
+      .heading { gap:6px }
+      .category { width:27px; height:27px }
+      .pick select { padding:5px 23px 5px 7px }
+      .pick .icon { right:6px }
+      .snippet pre { font-size:12px }
+      article { padding:13px }
     }
   </style>
 </head>
-
 <body>
-<div class="container mt-4">
-  <div class="row">
-    <div class="col-12">
-      <h1 class="mb-4 text-center text-md-start">Bookmark Index</h1>
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="terminal" viewBox="0 0 24 24"><path d="m4 5 7 7-7 7m9-1h7"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5Q16 3 12 6v14"/></symbol>
+    <symbol id="ram" viewBox="0 0 24 24"><path d="M3 5h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM6 17v3m4-3v3m4-3v3m4-3v3M8 9v4m4-4v4m4-4v4"/></symbol>
+    <symbol id="swap" viewBox="0 0 24 24"><path d="M3 8h17l-5-5m6 13H4l5 5"/></symbol>
+    <symbol id="cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9 9h6v6H9zM9 2v3m6-3v3m7 4h-3m3 6h-3M9 19v3m6-3v3M2 9h3m-3 6h3"/></symbol>
+    <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zm0 20V12l9-5m-9 5L3 7m5-2.8 9 5.1"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+    <symbol id="server" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.1M7 17.5h.1m4-11h6m-6 11h6"/></symbol>
+    <symbol id="power" viewBox="0 0 24 24"><path d="M12 2v10M6 5.3a9 9 0 1 0 12 0"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap row spread">
+      <a class="wordmark row" href="./"><span class="logo"><svg class="icon"><use href="#terminal"/></svg></span>Script-Router</a>
+      <nav class="row" aria-label="相关链接">
+        <a class="document row" aria-label="使用文档" href="https://github.com/xiwangly2/Script-Router#readme"><svg class="icon"><use href="#book"/></svg><span>使用文档</span></a>
+        <details>
+          <summary class="row">书签<svg class="icon"><use href="#down"/></svg></summary>
+          <div class="bookmarks">
+            <a href="https://www.xiwangly.com">Xiwangly 的博客</a>
+            <a href="https://pan.xiwangly.com">Xiwangly 的网盘</a>
+            <a href="https://www.xiwangly.com/sky.html">光·遇交友页</a>
+          </div>
+        </details>
+        <a class="github row" aria-label="GitHub 仓库" href="https://github.com/xiwangly2/Script-Router">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .8A11.5 11.5 0 0 0 8.36 23.2c.58.1.79-.24.79-.55v-2.14c-3.21.7-3.89-1.35-3.89-1.35-.52-1.34-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.74-1.55-2.56-.29-5.26-1.28-5.26-5.7 0-1.27.45-2.3 1.19-3.1-.12-.3-.52-1.48.11-3.06 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.76.11 3.06.74.8 1.19 1.83 1.19 3.1 0 4.43-2.7 5.41-5.27 5.69.41.36.78 1.06.78 2.14v3.15c0 .31.2.66.8.55A11.5 11.5 0 0 0 12 .8Z"/></svg>
+          <span>GitHub</span>
+        </a>
+      </nav>
     </div>
-  </div>
+  </header>
+  <main class="wrap">
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <h1 id="title">Linux 脚本工具箱</h1>
+        <p class="subtitle">复制命令到 Bash 终端，打开交互菜单，按编号选择操作。</p>
+        <div class="terminal">
+          <div class="terminal-top row spread">
+            <div class="tabs row" role="group" aria-label="选择启动方式">
+              <button aria-pressed="true">curl</button><button aria-pressed="false">wget</button><button aria-pressed="false">sudo</button>
+            </div>
+            <span class="lang">Bash</span>
+          </div>
+          <div class="terminal-line row">
+            <span class="prompt" aria-hidden="true">$</span>
+            <pre><code id="start">bash &lt;(curl -fsSL https://k7s.top)</code></pre>
+            <button class="copy" aria-label="复制菜单命令" title="复制菜单命令"><svg class="icon"><use href="#copy"/></svg><span>复制</span></button>
+          </div>
+        </div>
+      </div>
+      <div class="art" aria-hidden="true">
+        <svg viewBox="0 0 420 310" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="dots" width="4" height="4" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".78" fill="#513a2e"/></pattern>
+            <pattern id="vents" width="5" height="10" patternUnits="userSpaceOnUse"><path d="M1 0V10" stroke="#292825" stroke-width="2.5"/></pattern>
+            <pattern id="keys" width="15" height="9" patternUnits="userSpaceOnUse"><rect x="1" y="1" width="12" height="6" rx="1.6" fill="#fffcf0" stroke="#342f28" stroke-width="1.25"/></pattern>
+            <path id="spark" d="M0-12Q1-1 10 0 1 1 0 12-1 1-10 0-1-1 0-12Z"/>
+          </defs>
+          <g fill="none" stroke="#272822" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.6">
+            <ellipse cx="216" cy="249" rx="159" ry="20" fill="url(#dots)" stroke="none" opacity=".43" transform="rotate(4 216 249)"/>
+            <!-- Power lead and mouse cord -->
+            <path d="M291 206c40 19 92-36 66-46s-28 45 13 51l17 3" stroke-width="4"/>
+            <g transform="translate(384 213) rotate(11)">
+              <path d="M0-6h10a4 4 0 0 1 4 4v6q0 3-4 3H0Z" fill="#ff713a"/><path d="M14-3h7m-7 6h7"/>
+            </g>
+            <path d="M168 228c-75 11-90-28-119-15-30 14 14 32 60 26M308 258c36-13 37-30 3-28l-39 4"/>
+            <!-- Chassis -->
+            <path fill="#373731" d="m126 220 150 9 34-23v13l-34 23-143-10Z"/>
+            <path fill="#ff7a3d" d="m107 84 63-28q6-3 16-2l126 9q15 1 15 16l-1 121q0 10-9 16l-48 25-85-71Z"/>
+            <path fill="#ffab6b" d="m110 84 60-28q6-3 16-2l126 9q8 0 11 5l-53 28Z"/>
+            <path d="m286 103 31-16-1 119-31 17Z" stroke="none" fill="url(#dots)" opacity=".6"/>
+            <path d="m295 110 21-11m-21 17 21-11m-21 17 21-11m-21 17 21-11m-21 17 21-11" stroke-width="3"/>
+            <path d="M119 81 262 91q18 1 18 18v118q0 17-18 16l-146-11q-16-1-16-17V98q0-18 19-17Z" fill="#ff9460"/>
+            <path d="m110 184 1-82q0-11 11-10l134 9q12 1 12 12v76q0 13-14 12l-132-9q-12 0-12-8Z" fill="#ffdfb1"/>
+            <path d="M121 171v-57q0-12 14-11l107 7q15 1 15 15v52q0 14-14 13l-108-8q-14-1-14-11Z" fill="#282e2b"/>
+            <path d="M128 137v-21q0-7 9-6l38 3" stroke="#546059" stroke-width="3.5"/>
+            <path d="m148 126 21 17-21 14m32 2 29 2" stroke="#ffb36a" stroke-width="7"/>
+            <path d="m115 207 51 3.7v10l-51-3.7Z" fill="url(#vents)" stroke="none"/>
+            <path d="m194 215 53 4" stroke-width="5"/>
+            <circle cx="263" cy="221" r="4.7" fill="#d3fa9a" stroke-width="2"/>
+            <!-- Sleeping tabby -->
+            <path d="M154 71q-4-29 28-43c29-12 75-6 94 18q13 16 3 30c-13 13-98 10-125-5Z" fill="#ffbd76"/>
+            <path d="M213 23q-4 8 4 15m12-13q-4 8 4 16m11-12q-4 6 4 13" stroke="#d16a31" stroke-width="5"/>
+            <path d="M256 55q-22-8-33 5-9 11 7 15l31 3q13 1 22 10 8 9 5 21c-2 10-15 8-16 0q1-10-15-13l-27-2q-34-3-32-21" fill="#ffbd76"/>
+            <path d="m241 77-1 12m15-9-1 11m19-8-7 10m18 0-10 6" stroke="#c96832" stroke-width="4"/>
+            <path d="M139 56q-1-10 3-25l18 12q11-3 21 1l18-10q3 11 1 24 7 29-32 27c-25-1-42-11-29-29Z" fill="#ffca87"/>
+            <path d="m162 44 2 6m6-7 1 7m6-6 1 6" stroke="#c96832" stroke-width="3.5"/>
+            <path d="M145 60q5 6 10 1m24 2q6 5 10 0m-26 4 3 2 3-2m-3 2q-3 6-8 1m8-1q1 6 7 2m-32-3-13-2m12 6-10 2m63-3 14-2m-14 6 10 3" stroke-width="1.9"/>
+            <path d="M180 82q0-8 10-8 11 0 13 8c2 10-24 10-23 0Zm-49-3q0-7 8-7t10 8c0 7-18 8-18-1Z" fill="#ffe3b8" stroke-width="2.1"/>
+            <path d="m112 46 9 1-10 9 9 1m-31-36 14 1-16 15 15 1" stroke-width="3"/>
+            <!-- Keyboard -->
+            <path d="m68 264 41-24 145 11 1 9-40 28-147-13Z" fill="#bbafa0"/>
+            <path d="m68 264 42-28 145 12-41 29Z" fill="#fff2d9"/>
+            <g transform="matrix(1 .085 -1.17 .79 115 239)">
+              <rect width="131" height="27" fill="url(#keys)" stroke="none"/>
+              <rect x="1" y="1" width="12" height="6" rx="1" stroke-width="1.3" fill="#ff7841"/>
+              <rect x="31" y="20" width="72" height="6" rx="1" fill="#fffaf1" stroke-width="1.4"/>
+            </g>
+            <path d="M214 277v10"/>
+            <path d="M278 265q19-17 36-10 16 7 2 18-15 12-34 6-13-4-4-14Z" fill="#fff2d9"/>
+            <path d="m289 258 25 15m-11-8 12-9"/>
+            <use href="#spark" transform="translate(63 130) scale(1.25)" fill="#ff8b4c"/>
+            <use href="#spark" transform="translate(356 69)" fill="#ff8b4c"/>
+            <use href="#spark" transform="translate(375 96) scale(.55)" fill="#252822"/>
+            <path d="M60 176H48m6-6v12m274-156h12m-6-6v12" stroke-width="2"/>
+          </g>
+        </svg>
+      </div>
+    </section>
+    <section aria-label="脚本命令">
+      <div class="tools row spread">
+        <div class="filters" role="group" aria-label="筛选分类"></div>
+        <label class="search row">
+          <svg class="icon" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>
+          <input type="search" placeholder="搜索命令或功能" aria-label="搜索命令或功能" aria-keyshortcuts="/">
+          <kbd>/</kbd>
+        </label>
+      </div>
+      <div class="cards"></div>
+      <p class="empty" hidden>没有找到匹配的命令。<button>重置筛选</button></p>
+      <noscript>请启用 JavaScript 查看命令列表，或打开 <a href="https://github.com/xiwangly2/Script-Router#readme">使用文档</a>。</noscript>
+    </section>
+    <footer class="row spread">
+      <span>Script-Router · <a href="https://www.xiwangly.com">Xiwangly</a></span>
+      <span>执行前请核对 <a href="https://github.com/xiwangly2/Script-Router/tree/main/scripts">脚本源码</a> 和所需权限。</span>
+      <a href="#title">回到顶部 ↑</a>
+    </footer>
+  </main>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <template id="command">
+    <article>
+      <div class="heading row">
+        <span class="category"><svg class="icon"><use/></svg></span>
+        <h2></h2>
+        <label class="pick"><select></select><svg class="icon"><use href="#down"/></svg></label>
+        <span class="label"></span>
+      </div>
+      <p></p>
+      <div class="snippet row spread">
+        <pre><code></code></pre>
+        <button class="copy"><svg class="icon"><use href="#copy"/></svg></button>
+      </div>
+    </article>
+  </template>
+  <script>
+    const origin = 'https://k7s.top';
+    const docs = 'https://github.com/xiwangly2/Script-Router#';
+    const run = (file, args = '') => `bash <(curl -fsSL ${origin}/${file}.sh)${args ? ' ' + args : ''}`;
+    const download = file => `curl -fsSL ${origin}/${file}.sh -o ${file}.sh`;
+    const launch = {
+      curl: `bash <(curl -fsSL ${origin})`,
+      wget: `bash <(wget -qO- ${origin})`,
+      sudo: `curl -fsSL ${origin}/main.bash -o main.bash && sudo bash main.bash`
+    };
 
-  <div class="row">
-    <div class="col-12 col-md-8 mx-auto">
-      <ul>
-        <li>
-          <a href="https://www.xiwangly.com" class="text-decoration-none">Xiwangly's Blog</a>
-          <ul>
-            <li>
-              <a href="https://www.xiwangly.com/sky.html" class="text-decoration-none">
-                Sky: Children of the Light make friends
-              </a>
-            </li>
-          </ul>
-        </li>
-        <li>
-          <a href="https://pan.xiwangly.com" class="text-decoration-none">Xiwangly's Pan</a>
-        </li>
-        <li>
-          <a href="https://github.com/xiwangly2/Script-Router" class="text-decoration-none">
-            Try `bash &lt;(curl k7s.top)` command ?
-          </a>
-        </li>
-      </ul>
-    </div>
-  </div>
-</div>
+    // Each choice owns its description and the exact text copied to the terminal.
+    const commands = [
+      { group:'内存管理', title:'kdump 内存预留', icon:'ram', color:'violet', help:'memory', actions:[
+        ['检查预留', '在 root 终端查看内核当前预留的内存。', run('kdump','--check')],
+        ['关闭预留', '用 root 运行，确认后备份并修改启动项。手动重启生效，将失去内核崩溃转储。', run('kdump')],
+        ['重启后复查', '检查本次启动参数与预留字节数。若仍有预留，请查看 Debian 的 kexec 排查步骤。', "grep -o 'crashkernel=[^ ]*' /proc/cmdline\ncat /sys/kernel/kexec_crash_size", 'kexec']
+      ]},
+      { group:'内存管理', title:'Swap 交换空间', icon:'swap', color:'teal', help:'memory', actions:[
+        ['查看状态', '列出交换文件、分区和 zram 的使用量。', run('swap','--check')],
+        ['开启 1 GiB', '用 root 运行，确认后创建专用文件并写入 fstab。可将 1G 改为 512M 或 2G。', run('swap','on 1G')],
+        ['移除文件', '用 root 运行，仅移除本脚本创建的 Swap 文件。先确认可用内存充足。', run('swap','off')],
+        ['交互菜单', '选择开启或移除，按提示输入容量。Btrfs 根子卷启用期间无法创建快照。', run('swap')]
+      ]},
+      { group:'系统工具', title:'CPU 架构', icon:'cpu', label:'arch.sh', actions:[
+        ['查看架构', '显示系统架构和对应的安装包名称，例如 x86_64 对应 amd64。', run('arch')]
+      ]},
+      { group:'容器与面板', title:'Docker 与 Buildx', icon:'box', color:'blue', help:'menu', actions:[
+        ['安装 Docker', '启动管理员菜单，依次输入 0 和 6，运行 Docker 安装脚本。', launch.sudo],
+        ['配置 Buildx', '依次输入 0 和 7。会启动特权容器注册 binfmt，并创建 mybuilder。', launch.sudo],
+        ['检查安装', '查看客户端、服务端版本与当前构建器。', 'docker version && docker buildx ls']
+      ]},
+      { group:'内存管理', title:'Debian 快速重启', icon:'power', help:'kexec', actions:[
+        ['查看日志', 'GRUB 已修改但预留仍在？检查上次重启是否走了 kexec。', 'sudo journalctl -b -1 -u kexec-load.service -u kexec.service --no-pager'],
+        ['检查支持', '核对 LOAD_KEXEC、APPEND、标记路径和加载状态。只适用于匹配的 Debian 启动脚本。', "grep -E '^(LOAD_KEXEC|USE_GRUB_CONFIG|APPEND|NOKEXECFILE)=' /etc/default/kexec /etc/default/kexec.d/* 2>/dev/null\ngrep -nE 'NOKEXECFILE|/proc/cmdline|kexec_loaded' /etc/init.d/kexec-load\ncat /sys/kernel/kexec_loaded"],
+        ['跳过一次', '仅当启动脚本识别此标记、kexec_loaded 为 0 且 GRUB 已核对时使用。此命令不会重启，维护窗口再手动重启。', 'sudo touch /no-kexec-reboot']
+      ]},
+      { group:'系统工具', title:'软件源配置', icon:'server', color:'teal', help:'menu', label:'菜单 5', actions:[
+        ['下载检查', '下载后核对发行版分支。Ubuntu 分支会写入 Debian 域名，请跳过。', download('setup_sources') + ' && less setup_sources.sh']
+      ]},
+      { group:'容器与面板', title:'1Panel 面板', icon:'server', color:'blue', help:'menu', label:'1panel', actions:[
+        ['启动菜单', '打开管理员菜单，输入小写 1panel，按系统类型调用安装器。', launch.sudo]
+      ]},
+      { group:'系统工具', title:'系统代理', icon:'link', color:'violet', help:'menu', actions:[
+        ['设置代理', '依次输入 0 和 4，再输入可信代理 URL。写入 /etc/profile，请勿包含密码。', launch.sudo],
+        ['清除代理', '依次输入 0 和 5，删除匹配的代理导出行，包括手工配置。先备份，完成后重新登录。', launch.sudo]
+      ]},
+      { group:'frp', title:'frps 服务端', icon:'server', color:'teal', help:'frp', actions:[
+        ['统一安装器', '仅下载。安装前先限制网络访问并准备好认证配置，安装器会自动启动服务。', download('frps-unified')],
+        ['Token 版', '下载服务端脚本。请先准备强令牌并限制面板访问，避免启用示例密码。', download('frps')],
+        ['OIDC 版', '下载安装器。使用自己的 issuer 和 audience，已有配置将保留。', download('frps-oidc')],
+        ['查看状态', '查看 systemd 服务运行状态。', 'systemctl status frps --no-pager']
+      ]},
+      { group:'frp', title:'frpc 客户端', icon:'link', color:'blue', help:'frp', actions:[
+        ['下载安装器', '先修改服务端地址和认证信息，移除不需要的示例 SSH 映射。', download('frpc')],
+        ['查看状态', '查看 systemd 服务运行状态。', 'systemctl status frpc --no-pager'],
+        ['最近日志', '显示 frpc 最近 50 行服务日志。', 'sudo journalctl -u frpc -n 50 --no-pager']
+      ]},
+      { group:'系统工具', title:'系统服务检查', icon:'server', color:'teal', help:'menu', actions:[
+        ['SELinux', '查看当前模式。快捷菜单 1 会修改安全配置，日常排查先查看状态。', 'getenforce'],
+        ['firewalld', '查看防火墙运行状态。快捷菜单 1.1 会停止服务并关闭自启。', 'systemctl status firewalld --no-pager'],
+        ['SSH', '查看 SSH 默认配置中的 root 登录策略。快捷菜单 2 会尝试修改策略。', "sudo sshd -T | grep '^permitrootlogin '"]
+      ]},
+      { group:'系统工具', title:'vi-tiny 插入模式', label:'菜单 0 → 3', icon:'terminal', help:'menu', actions:[
+        ['vi-tiny', '依次输入 0 和 3，修改 Debian 的 /etc/vim/vimrc.tiny。', launch.sudo]
+      ]},
+      { group:'系统工具', title:'Arch Linux · yay', label:'AUR', icon:'box', color:'violet', help:'menu', actions:[
+        ['Arch · yay', '安装构建依赖，普通用户下载并检查 PKGBUILD。在 yay 目录用 makepkg -si 构建。', 'sudo pacman -S --needed git base-devel &&\ngit clone https://aur.archlinux.org/yay.git &&\ncd yay && less PKGBUILD']
+      ]},
+      { group:'容器与面板', title:'镜像与集群', icon:'box', color:'violet', help:'images', actions:[
+        ['Debian 初始化', '仅下载 init-once 脚本。注册后下次启动会改主机名、机器标识和网卡地址，更新系统并重启。', download('init-once')],
+        ['Kubernetes', '仅下载 k8s 操作笔记。含特定环境配置和关闭全部 Swap 的步骤，请分段核对。', download('k8s')]
+      ]},
+      { group:'路由服务', title:'部署 Script-Router', icon:'terminal', color:'blue', help:'deploy', actions:[
+        ['Go', '在仓库根目录编译并监听本机 28789 端口。', 'go build -o script-router main.go && ./script-router -addr 127.0.0.1:28789'],
+        ['Docker', '在本机 28789 端口启动容器。', 'docker run -d --restart=always --name script-router -p 127.0.0.1:28789:8080 ghcr.io/xiwangly2/script-router:main'],
+        ['Serverless', '在仓库根目录安装依赖并构建静态和嵌入式资源。', 'npm install && npm run build']
+      ]},
+      { group:'路由服务', title:'短链接 API', icon:'link', color:'teal', help:'links', actions:[
+        ['列出短链', '仅适用于自己的 Worker。先按文档设置 ROUTER_URL 和 SHORT_TOKEN。', `curl -fsS -H "Authorization: Bearer \${SHORT_TOKEN:?}" "\${ROUTER_URL:?}/api/links?limit=20"`],
+        ['创建示例', '在终端设置 ROUTER_URL 和 SHORT_TOKEN，替换示例目标地址。有效期 7 天。', `curl -fsS "\${ROUTER_URL:?}/api/links" \\\n  -H "Authorization: Bearer \${SHORT_TOKEN:?}" \\\n  -H 'Content-Type: application/json' \\\n  -d '{"url":"https://example.com/event","expires_in":"7d"}'`]
+      ]}
+    ];
 
-<!-- Bootstrap JS -->
-<script
-        src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"
-        integrity="sha384-C6RzsynM9kWDrMNeT87bh95OGNyZPhcTNXj1NW7RuBCsyN/o0jlpcV8Qyq46cDfL"
-        crossorigin="anonymous"
-></script>
+
+    const $ = selector => document.querySelector(selector);
+    const tabs = $('.tabs');
+    const cards = $('.cards');
+    const filters = $('.filters');
+    const search = $('.search input');
+    const all = '全部命令';
+    let group = all;
+
+    tabs.addEventListener('click', event => {
+      const tab = event.target.closest('button');
+      if (!tab) return;
+      for (const button of tabs.children) button.setAttribute('aria-pressed', button === tab);
+      $('#start').textContent = launch[tab.textContent];
+      resetFeedback();
+    });
+
+    function createCard(item, index) {
+      const card = $('#command').content.firstElementChild.cloneNode(true);
+      card.querySelector('h2').textContent = item.title;
+      card.querySelector('.category use').setAttribute('href', '#' + item.icon);
+      if (item.color) card.querySelector('.category').classList.add(item.color);
+      const select = card.querySelector('select');
+      if (item.actions.length > 1) {
+        card.querySelector('.label').remove();
+        select.setAttribute('aria-label', item.title + '操作');
+        for (const [title] of item.actions) select.add(new Option(title));
+        select.selectedIndex = index;
+        select.addEventListener('change', () => {
+          resetFeedback();
+          show(select.selectedIndex);
+        });
+      } else {
+        card.querySelector('.pick').remove();
+        card.querySelector('.label').textContent = item.label;
+      }
+
+      function show(i) {
+        const [action, description, command, help = item.help] = item.actions[i];
+        const p = card.querySelector('p');
+        p.textContent = description;
+        if (help) {
+          const link = document.createElement('a');
+          link.textContent = '用法';
+          link.href = docs + help;
+          link.setAttribute('aria-label', item.title + '用法');
+          p.append(' ', link);
+        }
+        card.querySelector('code').textContent = command;
+        const button = card.querySelector('button');
+        button.title = '复制' + item.title + ' · ' + action;
+        button.setAttribute('aria-label', button.title);
+      }
+      show(index);
+      return card;
+    }
+
+    function render() {
+      resetFeedback();
+      const query = search.value.toLowerCase().trim();
+      cards.replaceChildren();
+      for (const button of filters.children) button.setAttribute('aria-pressed', button.textContent === group);
+      for (const item of commands) {
+        if (group !== all && group !== item.group) continue;
+        const i = item.actions.findIndex(action =>
+          [item.group, item.title, item.label, ...action].join(' ').toLowerCase().includes(query));
+        if (i >= 0) cards.append(createCard(item, i));
+      }
+      $('.empty').hidden = !!cards.childElementCount;
+    }
+
+    function filter(name) {
+      group = name;
+      search.value = '';
+      render();
+    }
+    for (const name of [all, '内存管理', '系统工具', '容器与面板', 'frp', '路由服务']) {
+      const button = document.createElement('button');
+      button.textContent = name;
+      button.addEventListener('click', () => filter(name));
+      filters.append(button);
+    }
+    $('.empty button').addEventListener('click', () => filter(all));
+    search.addEventListener('input', () => {
+      group = all;
+      render();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        $('details').open = false;
+        if (document.activeElement === search) {
+          filter(all);
+          search.blur();
+        }
+      }
+      if (event.key === '/' && !event.metaKey && !event.ctrlKey && !event.altKey &&
+          !event.target.matches('input,select,textarea')) {
+        event.preventDefault();
+        search.focus();
+      }
+    });
+    document.addEventListener('click', event => {
+      if (!event.target.closest('details')) $('details').open = false;
+    });
+
+    let timer;
+    function resetFeedback() {
+      clearTimeout(timer);
+      $('#notice').textContent = '';
+      for (const btn of document.querySelectorAll('[data-copied]')) btn.removeAttribute('data-copied');
+    }
+    async function copyCode(code) {
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        return true;
+      } catch {
+        // Plain HTTP or restricted clipboard. Keep the selection for manual copying on failure.
+        const selection = window.getSelection();
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        selection.removeAllRanges();
+        selection.addRange(range);
+        try {
+          if (document.execCommand('copy')) {
+            selection.removeAllRanges();
+            return true;
+          }
+        } catch { /* Manual selection is still available. */ }
+        return false;
+      }
+    }
+    $('main').addEventListener('click', async event => {
+      const button = event.target.closest('.copy');
+      if (!button) return;
+      const code = button.parentElement.querySelector('code');
+      const text = code.textContent;
+      const ok = await copyCode(code);
+      if (!button.isConnected || code.textContent !== text) return;
+      resetFeedback();
+      if (ok) button.setAttribute('data-copied', '');
+      $('#notice').textContent = ok ? '命令已复制' : '已选中命令，请手动复制';
+      timer = setTimeout(resetFeedback, ok ? 1800 : 4000);
+    });
+    render();
+  </script>
 </body>
-
 </html>

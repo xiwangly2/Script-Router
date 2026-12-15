@@ -1,43 +1,242 @@
 # Script-Router
-一个用 Go 语言写的脚本路由器（例如快捷拉取执行自用脚本）
 
-## 开箱即用（Serverless）
+一条命令打开 Linux 脚本菜单。用浏览器访问 **[k7s.top](https://k7s.top/)** 可以按用途查找命令、切换参数和一键复制。网页只复制命令，执行前请在目标机器的终端里核对内容。
 
-选仓库 / 填仓库 URL 就能部署，不用手动复制文件、不用改代码。
-路由逻辑在 `src/router.ts`，各平台入口只是换一种读文件的方式，
-Go 原服务（`main.go` + `Dockerfile`）完全不动，继续能用。
+[快速开始](#start) · [菜单速查](#menu) · [kdump 与 Swap](#memory) · [重启排查](#kexec) · [frp](#frp) · [镜像与集群](#images) · [短链接](#links) · [部署](#deploy)
 
-| 平台 | 怎么选 | 需要填的 |
+<a id="start"></a>
+## 快速开始
+
+在 Bash 终端中任选一种。需要交互时请保留终端输入，不要把脚本通过管道喂给 `bash`。
+
+```bash
+bash <(curl -fsSL https://k7s.top)
+```
+
+```bash
+bash <(wget -qO- https://k7s.top)
+```
+
+需要管理员权限时，可先下载、阅读，再用 `sudo` 运行。请在自己可控的目录内操作，`-o` 会覆盖同名文件。
+
+```bash
+curl -fsSL https://k7s.top/main.bash -o main.bash && less main.bash
+```
+
+```bash
+sudo bash main.bash
+```
+
+根路径会根据请求客户端分流。curl 和 wget 拿到 [index.sh](scripts/index.sh)，它会再下载 [main.bash](scripts/main.bash)。浏览器看到命令页，PowerShell 拿到 [index.ps1](scripts/index.ps1)，目前仅输出问候语。查看单个脚本请用下方源码链接或在终端执行 `curl -fsSL https://k7s.top/arch.sh`。
+
+<a id="menu"></a>
+## 菜单速查
+
+每次打开只执行一项，输入选项后按回车。`0 → 9` 表示先输入 `0`，进入快捷菜单后再输入 `9`。除查看架构等只读操作外，多数选项需要管理员权限，部分选项选中后立即修改系统。
+
+| 输入 | 功能 | 用法与限制 |
 |---|---|---|
-| **Cloudflare Workers（主推）** | Workers → Create → 选这个仓库 | 什么都不用填，`wrangler.toml` 已配好 |
-| **Cloudflare Pages** | Pages → Create → 选这个仓库 | Build command：`npm run build`；Output directory：`dist` |
-| **Vercel** | Vercel → Add New Project → 选这个仓库 | 什么都不用填，`vercel.json` 已配好 |
-| **Netlify** | Netlify → Add new site → 选这个仓库 | 什么都不用填，`netlify.toml` 已配好 |
-| **Cloud Run / Docker** | 容器部署 | 原 `Dockerfile`，设 `PORT`，启动参数 `-addr 0.0.0.0:$PORT` |
+| `1` | [查看架构](scripts/arch.sh) | 输出原始架构和下载包名，例如 `x86_64 → amd64`、`aarch64 → arm64` |
+| `2`、`3`、`4` | 安装、更新、卸载 | 占位入口，尚未实现通用软件管理 |
+| `5` | [配置软件源](scripts/setup_sources.sh) | 手动选择发行版编号，请先看下方版本说明 |
+| `1panel` | 安装 1Panel | 小写输入。按 `/etc/os-release` 选安装器，部分分支会先安装 Docker。仅在准备好安装面板的机器运行 |
+| `0 → 1` | SELinux | 修改配置并尝试切换运行模式。会降低系统防护，不建议作为常规初始化步骤 |
+| `0 → 1.1` | firewalld | 停止服务并关闭开机自启。操作前核对防火墙规则和云安全组 |
+| `0 → 2` | root SSH 登录 | 只替换匹配的 `PermitRootLogin` 示例行并尝试重载 SSH。先保留已有会话，优先使用普通用户和密钥 |
+| `0 → 3` | vi-tiny 插入模式 | 对 Debian 系的 `/etc/vim/vimrc.tiny` 设置 `nocompatible` |
+| `0 → 4` | 设置系统代理 | 按提示输入可信代理地址，如 `http://127.0.0.1:7890`。会写入并加载 `/etc/profile`，请勿提供密码或 shell 表达式。重新登录后检查 |
+| `0 → 5` | 清除系统代理 | 删除 `/etc/profile` 中匹配的三种代理导出行，包括手工添加的同名配置。先备份，再重新登录 |
+| `0 → 6` | 安装 Docker | 下载并执行 Docker 安装脚本。完成后用 `docker version` 检查 |
+| `0 → 7` | 配置 Docker Buildx | 需要运行中的 Docker 和 Buildx。使用特权容器注册 binfmt，创建并选中 `mybuilder`。用 `docker buildx ls` 检查，同名构建器已存在时不要重复创建 |
+| `0 → 8` | 构建 yay | 面向 Arch Linux。`pacman` 安装依赖需要管理员权限，`makepkg` 需要普通用户，建议按下方分步执行 |
+| `0 → 9` | 关闭 kdump 预留 | 先查看可回收量，确认后更新启动项，手动重启生效 |
+| `0 → 10` | 管理 Swap | 查看状态，再选 `1` 开启、`2` 移除、`0` 退出 |
 
-本地 / 命令行部署：
-
-```bash
-npm install
-npm run build        # 生成 dist/ + src/generated-assets.ts（Vercel/Netlify 用）
-npx wrangler deploy  # Workers
-npm run deploy:pages # Pages
-```
-
-自动部署：推到 `main` 就自动部署，见 `.github/workflows/deploy-workers.yml`
-和 `deploy-pages.yml`，只需在仓库 Secrets 里配 `CLOUDFLARE_API_TOKEN`、
-`CLOUDFLARE_ACCOUNT_ID`。
-
-验证（部署后）：
+### 不进菜单查看架构
 
 ```bash
-curl -A "curl/8.0.1" https://k7s.top/ | head
-curl -A "wget/1.21" https://k7s.top/arch.sh | head
-curl -A "WindowsPowerShell/7.4" https://k7s.top/ | head
-curl -A "Mozilla/5.0" https://k7s.top/ | head
+bash <(curl -fsSL https://k7s.top/arch.sh)
 ```
 
-## 短链接（Workers 专用，根路径）
+### 软件源
+
+先检查脚本中与你的发行版对应的分支，备份软件源配置。版本编号来自脚本，旧版本镜像可能已下线。
+
+```bash
+curl -fsSL https://k7s.top/setup_sources.sh -o setup_sources.sh && less setup_sources.sh
+```
+
+确认后用 `sudo bash setup_sources.sh` 打开选择界面。`1` Ubuntu 22.04 和 `2` Debian 12 目前都把清华镜像域名替换为 `deb.debian.org`，只处理 `/etc/apt/sources.list`。**请跳过 Ubuntu 分支**，Debian 用户也要检查仓库路径和新版 `.sources` 文件。
+
+其他选项为 `3` CentOS 7、`4` Fedora 30、`5` OpenBSD、`6` Alpine、`7` Arch Linux、`8` openSUSE Tumbleweed、`9` openSUSE Leap 15.3、`10` OpenWrt。Arch 分支会升级软件包，openSUSE 分支会先禁用现有仓库。
+
+### 在 Arch Linux 分步安装 yay
+
+使用普通用户执行，只有安装依赖时提权。
+
+```bash
+sudo pacman -S --needed git base-devel
+git clone https://aur.archlinux.org/yay.git
+cd yay && less PKGBUILD
+```
+
+核对构建脚本后，在 `yay` 目录执行 `makepkg -si`。
+
+<a id="memory"></a>
+## 小内存云服务器（穷鬼玩法）
+
+从主菜单选 **0** 进入快捷菜单。选 **9** 检查并关闭 kdump 内存预留，选 **10** 管理 Swap。两项独立使用，默认确认后才修改。也可以单独下载，或在仓库里直接运行 `scripts/` 下的同名文件。
+
+### 9 · 关闭 kdump 预留
+
+先看内核报告的实际预留量。若为 0，当前没有这部分内存可回收。[腾讯云社区示例](https://cloud.tencent.com/developer/article/2381722)中 4 GiB 的机器预留了 512 MiB，具体取决于内核参数和机器配置。
+
+```bash
+curl -fsSL https://k7s.top/kdump.sh -o kdump.sh && sudo bash kdump.sh --check
+```
+
+脚本移除启动参数 `crashkernel=`，保留当前内核和服务状态，不卸载软件、不自动重启。**重启后将失去 kdump 内核崩溃转储能力。** 需要排查内核故障的机器请保留预留。操作前请确认有云控制台或救援入口。
+
+确认不需要内核转储后再执行以下命令，默认会再次询问。已核对配置时可加 `-y` 跳过询问。重启后用 `sudo bash kdump.sh --check` 复查。
+
+```bash
+sudo bash kdump.sh
+```
+
+| 检测到的引导方式 | 处理范围 |
+|---|---|
+| GRUB / GRUB2（BIOS、UEFI） | 检查 `/etc/default/grub` 和 `grub.d/*.cfg` 中的静态参数，生成并检查新菜单，跳过 EFI 跳转文件 |
+| BLS + grubby（常见于 RHEL 系） | 用 `grubby` 更新所有已安装内核并回读参数 |
+| systemd-boot | 仅处理与本机 machine-id 匹配的 Type #1 Linux 条目和已有的 `/etc/kernel/cmdline` |
+| UKI、zipl、容器、WSL 或无法识别的布局 | 只提示，不写入引导配置 |
+
+更新失败会尝试还原。备份目录 `/var/tmp/script-router-kdump.*` 保留原路径结构。需要回退时，核对并恢复对应文件，再重启。若期间更新过内核，请用发行版工具重新生成启动项，避免覆盖新菜单。
+
+<a id="kexec"></a>
+#### Debian 重启后仍然预留内存怎么办？
+
+如果 GRUB 启动项已经没有 `crashkernel=`，重启后 `/proc/cmdline` 却仍有旧参数，先查是否走了 [kexec 快速重启](https://manpages.debian.org/bookworm/kexec-tools/kexec.8.en.html)。一台 Debian 12 云主机实测就因复用 `crashkernel=384M-:128M` 继续预留 128 MiB。
+
+**第一步，核对运行状态和上次关机日志。** 以下命令只读取信息。在 root 终端运行，日志没有保留时请结合启动配置判断。
+
+```bash
+grep -o 'crashkernel=[^ ]*' /proc/cmdline
+cat /sys/kernel/kexec_crash_size
+grep -nE '^[[:space:]]*linux(16|efi)?[[:space:]].*crashkernel=' /boot/grub/grub.cfg
+journalctl -b -1 -u kexec-load.service -u kexec.service --no-pager
+```
+
+**第二步，确认这台机器支持一次性跳过 kexec。**
+
+```bash
+grep -E '^(LOAD_KEXEC|USE_GRUB_CONFIG|APPEND|NOKEXECFILE)=' /etc/default/kexec /etc/default/kexec.d/* 2>/dev/null
+grep -nE 'NOKEXECFILE|/proc/cmdline|kexec_loaded' /etc/init.d/kexec-load
+cat /sys/kernel/kexec_loaded
+```
+
+典型情况是日志中出现 `Will now restart with kexec`，配置为 `LOAD_KEXEC=true`、`USE_GRUB_CONFIG=false` 且 `APPEND=""`。该版本会复用当前内核命令行。请核对 `/etc/init.d/kexec-load` 明确检查并删除 `/no-kexec-reboot`，配置片段没有覆盖标记路径，且 `kexec_loaded` 为 `0`。其他实现请按各自的引导方式排查。
+
+**第三步，仅在上述条件满足后设置一次性标记。** 确保 GRUB 中的内核和 initrd 仍可用，并准备好云控制台。标记只影响下一次重启，脚本会在处理它时删除该文件。
+
+```bash
+sudo touch /no-kexec-reboot
+```
+
+维护窗口再单独执行 `sudo reboot`，会中断服务和 SSH。重新连接后用 `sudo bash kdump.sh --check` 复查，确认当前命令行已无 `crashkernel=` 且预留量为 0。不要把创建标记或重启加入日常巡检。
+
+### 10 · 管理 Swap
+
+```bash
+curl -fsSL https://k7s.top/swap.sh -o swap.sh && bash swap.sh --check
+```
+
+开启后立即生效并写入 `fstab`，也可指定 `512M`、`2G` 等。开启和移除都可以加 `-y` 跳过确认。
+
+```bash
+sudo bash swap.sh on 1G
+```
+
+需要移除时单独执行
+
+```bash
+sudo bash swap.sh off
+```
+
+Swap 使用磁盘空间，频繁换页会拖慢系统。默认 1 GiB，创建后至少保留 256 MiB 磁盘空间。支持 ext2/3/4 和 XFS，依赖 Bash、常规 GNU 工具和 util-linux。
+
+Btrfs 需要 `btrfs filesystem mkswapfile` 和支持 swap 的卷布局。本脚本直接在根目录创建文件，[启用期间所在子卷无法创建快照](https://btrfs.readthedocs.io/en/latest/btrfs-man5.html#swapfile-support)，依赖根快照的机器请跳过。
+
+只管理 `/swapfile.script-router`，通过 UUID 和 `/etc/fstab` 标记核对归属，保留已有 swap 分区、文件和 zram。重复开启不会扩容，调整大小请先移除再创建。修改前会备份 `/etc/fstab`，移除时若内存不足会停止操作。
+
+Linux 回归测试可在允许用户命名空间的环境中运行 `bash tests/memory.sh`。测试使用临时 chroot 和模拟的引导、交换工具。
+
+<a id="frp"></a>
+## frp 服务端与客户端
+
+在 Linux 主机上按角色选择一个安装器。它们下载发行包到临时目录，将二进制写入 `/usr/local/bin`，已有的 TOML 配置会保留。重复安装可更新程序，更新后请检查运行版本和服务状态。
+
+> [!WARNING]
+> 安装器会尝试启用并启动服务。首次生成的配置含示例凭据，部分管理端口监听所有地址，客户端模板还含 SSH 映射。请先限制网络访问、准备好自己的配置并移除不需要的代理。OIDC 模板中的 issuer 和 audience 也需按自己的身份服务修改。
+
+| 角色 | 安装器 | 配置文件 |
+|---|---|---|
+| 服务端，Token | [frps.sh](scripts/frps.sh) | `/etc/frp/frps.toml` |
+| 服务端，OIDC | [frps-oidc.sh](scripts/frps-oidc.sh) | `/etc/frp/frps.toml` |
+| 服务端，交互选择或指定参数 | [frps-unified.sh](scripts/frps-unified.sh)（实验） | `/etc/frp/frps.toml` |
+| 客户端 | [frpc.sh](scripts/frpc.sh) | `/etc/frp/frpc.toml` |
+
+先下载并审阅所需的文件。以下示例使用统一服务端安装器。
+
+```bash
+curl -fsSL https://k7s.top/frps-unified.sh -o frps-unified.sh && less frps-unified.sh
+```
+
+```bash
+sudo bash frps-unified.sh --auth token --mirror official
+```
+
+省略参数可交互选择。`--auth` 可用 `token` 或 `oidc`，`--mirror` 可用 `official` 或 `ghfast`，Gitee 选项暂不可用。`-y` 跳过安装确认。切换认证方式时请自行更新已有的 TOML。
+
+单独的服务端和客户端安装器不提供上面的参数选择。下载后只执行对应角色的文件。
+
+```bash
+curl -fsSL https://k7s.top/frps.sh -o frps.sh
+curl -fsSL https://k7s.top/frps-oidc.sh -o frps-oidc.sh
+curl -fsSL https://k7s.top/frpc.sh -o frpc.sh
+```
+
+服务端二选一执行 `sudo bash frps.sh` 或 `sudo bash frps-oidc.sh`。客户端先配置好目标服务地址和认证信息，再运行 `sudo bash frpc.sh`。以下 systemd 示例中，客户端请将 `frps` 替换为 `frpc`。
+
+```bash
+systemctl status frps --no-pager
+sudo journalctl -u frps -n 50 --no-pager
+```
+
+更新配置后执行 `sudo systemctl restart frps`。卸载时先备份配置，再逐项处理。以下操作保留 `/etc/frp/frps.toml`。
+
+```bash
+sudo systemctl disable --now frps
+sudo rm -i /etc/systemd/system/frps.service /usr/local/bin/frps
+sudo systemctl daemon-reload
+```
+
+使用 OpenRC 或 SysV 的主机请改用对应的服务管理工具，检查 `/etc/init.d/frps` 或 `/etc/init.d/frpc`。
+
+<a id="images"></a>
+## 镜像初始化和 Kubernetes
+
+以下文件来自特定测试环境，建议只下载到本地审阅。
+
+```bash
+curl -fsSL https://k7s.top/init-once.sh -o init-once.sh
+curl -fsSL https://k7s.top/k8s.sh -o k8s.sh
+```
+
+- [init-once.sh](scripts/init-once.sh) 适用于制作 Debian 测试镜像。在克隆环境核对网络和包管理配置后，用 `sudo bash init-once.sh` 注册 systemd 服务。下次启动时会修改主机名、machine-id 和网络接口地址，更新系统、删除自身并再次重启。不要在依赖固定 MAC 或远程连接的业务机上直接运行。
+- [k8s.sh](scripts/k8s.sh) 是手工搭建集群的命令笔记。按控制平面和工作节点分别审阅，使用自己的网络、版本和新生成的加入命令。它会关闭全部 Swap 并修改 fstab，与前面的 Swap 功能冲突。
+
+<a id="links"></a>
+## 短链接（仅 Cloudflare Workers）
 
 `k7s.top/aB3x` 这种 4 位短链，印广告、贴海报、口头报都够短。
 D1 是真数据（`code, target, expires_at, clicks`），KV 只做跳转缓存，
@@ -50,242 +249,82 @@ Workers 上生效，其他平台还是只走脚本路由。
 脚本名）的就当短码查。查不到返回 404，不回首页；过期返回 410。
 随机码默认 4 位，字符集去掉 `0/O、1/l/I`，手动输入不容易看错。
 
-启用（别人 fork 后也不用改 `wrangler.toml`）：
+在仓库根目录操作。`wrangler.toml` 使用 `DB` 和 `SHORT_CACHE` 绑定，按自己的账号配置资源。**未设置 `SHORT_TOKEN` 时管理 API 允许匿名访问**，请在开放访问前设置密钥。首次创建 Worker 时请先限制外部访问。
 
 ```bash
-npx wrangler deploy   # 第一次部署，Wrangler 自动创建 D1 库和 KV 命名空间
-npx wrangler d1 migrations apply script-router-links --remote  # 建表，只需一次
-npx wrangler secret put SHORT_TOKEN   # 创建用的 token，不写进仓库
+npx wrangler deploy
+npx wrangler secret put SHORT_TOKEN
+npx wrangler d1 migrations apply script-router-links --remote
 ```
 
-不用写死 id 的原因：`database_id` / KV 的 `id` 是每个账号自己的资源
-编号，写进仓库别人就得改文件、还会跟你的资源撞。Wrangler 支持自动
-创建：绑定里只写名字、不写 id，部署时自动建资源【官方文档】。
+下面示例在 Bash 中使用 `ROUTER_URL` 和 `SHORT_TOKEN` 变量。先输入自己管理的 HTTPS 站点地址（不要以斜杠结尾），确认地址无误后再输入令牌。
 
-三层注入要分清，别混用：
+```bash
+read -rp '站点地址 ' ROUTER_URL
+read -rsp 'SHORT_TOKEN ' SHORT_TOKEN && echo
+```
 
-| 东西 | 写哪 | 能进仓库吗 |
+创建短链接，返回的 `code` 可用于查询和删除。默认有效期 30 天，可指定 `1h`、`7d`、`permanent` 等。需要自定义短码时在 JSON 中添加 `"slug":"sale"`，重复时返回 409。
+
+```bash
+curl -fsS "${ROUTER_URL:?}/api/links" \
+  -H "Authorization: Bearer $SHORT_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"url":"https://example.com/event","expires_in":"7d"}'
+```
+
+列出最近的短链并查询指定短码。可在浏览器中打开创建接口返回的 `short` 地址。
+
+```bash
+curl -fsS -H "Authorization: Bearer $SHORT_TOKEN" "${ROUTER_URL:?}/api/links?limit=20"
+read -rp '短码 ' code
+curl -fsS -H "Authorization: Bearer $SHORT_TOKEN" "${ROUTER_URL:?}/api/links/${code:?}"
+```
+
+确认不再使用该短链后才执行删除。
+
+```bash
+curl -fsS -X DELETE -H "Authorization: Bearer $SHORT_TOKEN" "${ROUTER_URL:?}/api/links/${code:?请先指定短码}"
+unset SHORT_TOKEN
+```
+
+目标只接受 HTTP(S)，会检查本站域名和部分本地地址。敏感值请通过平台密钥或本地 `.dev.vars` 注入，切勿提交到仓库。
+
+<a id="deploy"></a>
+## 部署 Script-Router
+
+自建站点时请同步修改 `scripts/index.sh`、`scripts/main.bash` 和 `index.html` 中的 `k7s.top`，以免菜单或复制的命令继续请求公共站点。
+Serverless 路由逻辑在 `src/router.ts`，各平台入口提供不同的读文件方式。Go 版入口在 `main.go`。
+
+| 平台 | 怎么选 | 需要填的 |
 |---|---|---|
-| 非敏感配置，如 Worker 名、域名 | `wrangler.toml` 的 `[vars]` / 顶层字段 | 能，明文 |
-| 敏感值，如 `SHORT_TOKEN` | `wrangler secret put SHORT_TOKEN`（线上）或 `.dev.vars`（本地，复制 `.dev.vars.example`） | 不能，加密存 Cloudflare |
-| D1/KV 的 id | 不写，部署时自动创建；已有资源想复用时才手动填回 `wrangler.toml` | 自己的 id 可以填，但别人复用时要改 |
+| **Cloudflare Workers（主推）** | Workers → Create → 选这个仓库 | 使用 `wrangler.toml` 构建，短链接需按上节配置 |
+| **Cloudflare Pages** | Pages → Create → 选这个仓库 | Build command：`npm run build`；Output directory：`dist` |
+| **Vercel** | Vercel → Add New Project → 选这个仓库 | 什么都不用填，`vercel.json` 已配好 |
+| **Netlify** | Netlify → Add new site → 选这个仓库 | 什么都不用填，`netlify.toml` 已配好 |
+| **Cloud Run / Docker** | 容器部署 | `Dockerfile` 默认监听 8080，其他端口需显式传入 `-addr` |
 
-另外还有一种 `${VAR}` 写法：Wrangler 会读 `.env` / shell 环境变量
-去替换 `wrangler.toml` 里的 `${D1_DATABASE_ID}`，适合本地命令行部署、
-已有资源的场景；但 Workers Builds（选仓库自动部署）时 `.env` 不在
-仓库里、Dashboard 的构建变量也只在构建时有效，所以这条路不适合
-“选仓库即用”，这里不用它，默认走自动创建。
-
-用：
+本地 / 命令行部署：
 
 ```bash
-# 创建：默认 30 天，可改 1h / 7d / 30d / permanent，slug 可自定义
-curl -X POST https://k7s.top/api/links \
-  -H "Authorization: Bearer <SHORT_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"url": "https://example.com/活动页", "expires_in": "permanent"}'
-# -> {"code": "aB3x", "short": "https://k7s.top/aB3x", ...}
-
-curl -X POST https://k7s.top/api/links \
-  -H "Authorization: Bearer <SHORT_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d '{"url": "https://example.com/限时", "slug": "sale", "expires_in": "7d"}'
-
-# 访问：浏览器直接跳，curl 要加 -L 才跟随 302
-curl -L https://k7s.top/aB3x
-# 查 / 删 / 列表（都要 token）
-curl -H "Authorization: Bearer <SHORT_TOKEN>" https://k7s.top/api/links/aB3x
-curl -X DELETE -H "Authorization: Bearer <SHORT_TOKEN>" https://k7s.top/api/links/aB3x
-curl -H "Authorization: Bearer <SHORT_TOKEN>" "https://k7s.top/api/links?limit=50"
+npm install
+npm run build        # 生成 dist/ + src/generated-assets.ts（Vercel/Netlify 用）
 ```
 
-目标只允许 `http(s)`，不允许指回本站、不允许内网地址；没配
-`SHORT_TOKEN` 时创建接口是开放的，尽快配上，否则任何人都能往你
-域名上挂链。
+选择对应平台执行 `npx wrangler deploy`（Workers）或 `npm run deploy:pages`（Pages）。Workers 静态资源目录为 `dist/`，保留 `run_worker_first = true` 让请求先经过客户端识别。不要把整个仓库作为静态资源目录。
 
-原理：构建时 `tools/build-assets.mjs`（零依赖）把 `index.html` +
-主菜单 `scripts/main.bash` 和 `scripts/` 中的 .sh、.ps1 文件生成 `dist/` 和 `src/generated-assets.ts`。
-Workers 的 `wrangler.toml` 里 `[build] command = "npm run build"` +
-`[assets] directory = "./dist"` + `run_worker_first = true`；
-`[assets]` 绝不能指向 `"./"`，否则 Wrangler 会把整个仓库（含
-`node_modules/workerd`，155 MiB，超单文件 25 MiB 上限）都当成
-assets 上传。Pages 的构建命令在 Dashboard 里填，不用写进
-`wrangler.toml`（Pages 会拒绝 `[build]`）。
+仓库中的 GitHub Actions 负责构建和检查。Cloudflare 自动部署需要在平台连接仓库并选择分支。构建脚本会重新生成 `dist/` 和 `src/generated-assets.ts`，请修改原始 `index.html` 和 `scripts/`。Go 版按文件缓存内容，替换文件后需重启进程。
 
-
-突然发现用 PHP 顺带路由一下也不错
-
-这个项目是我突发奇想折腾出来的，当时玩的虚拟机实在太多了，一个一个的改东西太麻烦了，于是索性自己手搓了一个Shell
-
-后来发现GitHub上已经有大佬写好现成的了……
-
-不过练练手也不错
-
-> [!NOTE]  
-> 怀念`vs8.top`，这个域名被注册局暂停解析了，目前域名托管商也没办法申诉，原因是重定向滥用，所以暂时换成了`k7s.top`
-
-## 开始
-
-快捷菜单需要 Bash。在 Bash 中运行
-```bash
-bash <(curl -fsSL https://k7s.top)
-```
-或者使用 wget ：
-```bash
-bash <(wget -qO- https://k7s.top)
-```
-
-对于 sudo 提升的权限
-```bash
-curl -fsSL https://k7s.top -o main.sh && sudo bash main.sh
-```
-
-更通用的方法
-```bash
-curl -fsSL https://k7s.top -o main.sh
-chmod +x main.sh
-bash main.sh
-```
-
-## 小内存云服务器（穷鬼玩法）
-
-从主菜单选 **0** 进入快捷菜单。选 **9** 检查并关闭 kdump 内存预留，选 **10** 管理 Swap。两项独立使用，默认确认后才修改。也可以单独下载，或在仓库里直接运行 `scripts/` 下的同名文件。
-
-### 9 · 关闭 kdump 预留
+验证（部署后）：
 
 ```bash
-curl -fsSL https://k7s.top/kdump.sh -o kdump.sh && sudo bash kdump.sh --check
-sudo bash kdump.sh -y
-# 维护窗口手动重启后复查
-sudo bash kdump.sh --check
+curl -A "curl/8.0.1" https://k7s.top/ | head
+curl -A "wget/1.21" https://k7s.top/arch.sh | head
+curl -A "WindowsPowerShell/7.4" https://k7s.top/ | head
+curl -A "Mozilla/5.0" https://k7s.top/ | head
 ```
 
-先看内核报告的实际预留量。若为 0，当前没有这部分内存可回收。[腾讯云社区示例](https://cloud.tencent.com/developer/article/2381722)中 4 GiB 的机器预留了 512 MiB，具体取决于内核参数和机器配置。
-
-脚本移除启动参数 `crashkernel=`，保留当前内核和服务状态，不卸载软件、不自动重启。**重启后将失去 kdump 内核崩溃转储能力。** 需要排查内核故障的机器请保留预留。操作前请确认有云控制台或救援入口。
-
-| 检测到的引导方式 | 处理范围 |
-|---|---|
-| GRUB / GRUB2（BIOS、UEFI） | 检查 `/etc/default/grub` 和 `grub.d/*.cfg` 中的静态参数，生成并检查新菜单，跳过 EFI 跳转文件 |
-| BLS + grubby（常见于 RHEL 系） | 用 `grubby` 更新所有已安装内核并回读参数 |
-| systemd-boot | 仅处理与本机 machine-id 匹配的 Type #1 Linux 条目和已有的 `/etc/kernel/cmdline` |
-| UKI、zipl、容器、WSL 或无法识别的布局 | 只提示，不写入引导配置 |
-
-更新失败会尝试还原。备份目录 `/var/tmp/script-router-kdump.*` 保留原路径结构。需要回退时，核对并恢复对应文件，再重启。若期间更新过内核，请用发行版工具重新生成启动项，避免覆盖新菜单。
-
-### 10 · 管理 Swap
-
-```bash
-curl -fsSL https://k7s.top/swap.sh -o swap.sh && bash swap.sh --check
-sudo bash swap.sh on 1G -y   # 立即启用并写入 fstab，也可指定 512M、2G 等
-sudo bash swap.sh off -y     # 仅停用并移除本脚本创建的文件
-```
-
-Swap 使用磁盘空间，频繁换页会拖慢系统。默认 1 GiB，创建后至少保留 256 MiB 磁盘空间。支持 ext2/3/4 和 XFS，依赖 Bash、常规 GNU 工具和 util-linux。
-
-Btrfs 需要 `btrfs filesystem mkswapfile` 和支持 swap 的卷布局。本脚本直接在根目录创建文件，[启用期间所在子卷无法创建快照](https://btrfs.readthedocs.io/en/latest/btrfs-man5.html#swapfile-support)，依赖根快照的机器请跳过。
-
-只管理 `/swapfile.script-router`，通过 UUID 和 `/etc/fstab` 标记核对归属，保留已有 swap 分区、文件和 zram。重复开启不会扩容，调整大小请先移除再创建。修改前会备份 `/etc/fstab`，移除时若内存不足会停止操作。
-
-Linux 回归测试可在允许用户命名空间的环境中运行 `bash tests/memory.sh`。测试使用临时 chroot 和模拟的引导、交换工具。
-
-## 功能
-```bash
-[root@localhost ~] bash <(curl -sL k7s.top)
-请输入选项：
-0. 执行快捷菜单(一些实用功能)
-1. 执行arch.sh脚本(查看架构)
-2. 执行install.sh脚本(没写)
-3. 执行update.sh脚本(没写)
-4. 执行uninstall.sh脚本(没写)
-5. 一键换清华源setup_sources.sh(支持多种发行版)
-0
-请输入选项：
-1. 一键关闭SELinux(redhat系Linux需要)
-2. 一键允许root用户连接ssh
-3. 一键设置vi-tiny可以使用插入(Debian最小化安装可能出现的问题)
-9. 关闭 kdump 内存预留（重启后生效）
-10. 管理 Swap 文件
-1
-/usr/sbin/setenforce: SELinux is disabled
-
-[root@localhost ~] bash <(curl -sSL k7s.top)
-请输入选项：
-0. 执行快捷菜单(一些实用功能)
-1. 执行arch.sh脚本(查看架构)
-2. 执行install.sh脚本(没写)
-3. 执行update.sh脚本(没写)
-4. 执行uninstall.sh脚本(没写)
-5. 一键换清华源setup_sources.sh(支持多种发行版)
-5
-Supported Linux distributions:(Only the official original version is supported)
-1. Ubuntu 22.04 LTS
-2. Debian 12
-3. CentOS 7
-4. Fedora 30
-5. OpenBSD
-6. Alpine
-7. Arch Linux
-8. openSUSE Tumbleweed
-9. openSUSE Leap 15.3
-Enter your Linux distribution choice: 3
-Setting up sources for CentOS 7...
-已加载插件：fastestmirror
-Determining fastest mirrors
-base                                                                                                                                                 | 3.6 kB  00:00:00
-extras                                                                                                                                               | 2.9 kB  00:00:00
-updates                                                                                                                                              | 2.9 kB  00:00:00
-(1/8): extras/7/x86_64/filelists_db                                                                                                                  | 303 kB  00:00:00
-(2/8): extras/7/x86_64/primary_db                                                                                                                    | 250 kB  00:00:00
-(3/8): extras/7/x86_64/other_db                                                                                                                      | 150 kB  00:00:00
-(4/8): base/7/x86_64/other_db                                                                                                                        | 2.6 MB  00:00:01
-(5/8): base/7/x86_64/filelists_db                                                                                                                    | 7.2 MB  00:00:01
-(6/8): updates/7/x86_64/primary_db                                                                                                                   |  22 MB  00:00:03
-(7/8): updates/7/x86_64/other_db                                                                                                                     | 1.4 MB  00:00:00
-(8/8): updates/7/x86_64/filelists_db                                                                                                                 |  12 MB  00:00:04
-元数据缓存已建立
-Source setup completed.
-
-
-```
-
-### 一键安装 frp
-
-frps
-```bash
-# token 配置
-bash <(curl k7s.top/frps.sh)
-# oidc 配置
-# bash <(curl k7s.top/frps-oidc.sh)
-# 统一配置（实验）
-# bash <(curl k7s.top/frps-unified.sh) -y --auth token --mirror ghfast
-# auth 可选 token oidc, mirror 可选 ghfast, github, gitee(暂未支持)
-```
-
-对于需要加速下载的情况可以替换链接为镜像地址，例如 `https://github.com/fatedier/frp/releases/download/` 替换为 `https://ghfast.top/https://github.com/fatedier/frp/releases/download/` 
-
-frpc
-```bash
-bash <(curl k7s.top/frpc.sh)
-```
-
-卸载 frps
-```bash
-systemctl stop frps
-systemctl disable frps
-rm -rf /usr/local/bin/frps
-rm -rf /etc/frp/frps.toml
-```
-
-卸载 frpc
-```bash
-systemctl stop frpc
-systemctl disable frpc
-rm -rf /usr/local/bin/frpc
-rm -rf /etc/frp/frpc.toml
-```
-
-## 搭建
+### Go 服务
 
 编译成二进制文件
 
@@ -293,20 +332,15 @@ rm -rf /etc/frp/frpc.toml
 go build -o script-router main.go
 ```
 
-然后运行
+在本机运行。需要对外服务时可在前面配置 HTTPS 反向代理。
 
 ```bash
-./script-router
-
-# 可以指定地址和端口
-./script-router -addr 0.0.0.0:8080
+./script-router -addr 127.0.0.1:28789
 ```
 
-可以根据需要配置反向代理
+### systemd 或 Docker
 
-# 部署
-
-使用 systemd 管理脚本路由器
+在仓库根目录编译后，用 `sudo install -m 755 script-router /usr/local/bin/Script-Router` 安装程序。将下方 `WorkingDirectory` 改为包含 `scripts/` 和 `index.html` 的实际目录，以 root 写入服务配置。
 
 ```bash
 cat >/etc/systemd/system/Script-Router.service <<EOF
@@ -316,7 +350,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/Script-Router -addr 0.0.0.0:28789
+ExecStart=/usr/local/bin/Script-Router -addr 127.0.0.1:28789
 Restart=always
 WorkingDirectory=/root/Script-Router/
 
@@ -330,20 +364,18 @@ systemctl start Script-Router
 # 查看状态
 systemctl status Script-Router
 # 查看日志
-journalctl -u Script-Router -f
-# upload shell script to Workdirectory
-curl http://localhost:28789
-# 卸载
-#systemctl stop Script-Router
-#systemctl disable Script-Router
-#rm -f /etc/systemd/system/Script-Router.service
+journalctl -u Script-Router -n 50 --no-pager
+curl -fsS http://127.0.0.1:28789/arch.sh
 ```
 
-使用 docker 部署
+使用 Docker 运行已构建的镜像
 
 ```bash
-docker run -d --restart=always --name script-router -p 28789:8080 ghcr.io/xiwangly2/script-router:main
+docker run -d --restart=always --name script-router -p 127.0.0.1:28789:8080 ghcr.io/xiwangly2/script-router:main
 ```
 
-参考
-- https://github.com/SuperManito/LinuxMirrors
+## 关于
+
+这个项目是我突发奇想折腾出来的。当时玩的虚拟机实在太多了，一个一个改东西太麻烦，于是索性自己手搓了一个 Shell。后来发现 GitHub 上已经有大佬写好现成的了……不过练练手也不错。
+
+原域名 `vs8.top` 已暂停解析，当前使用 [k7s.top](https://k7s.top/)。换源工具也可以参考 [LinuxMirrors](https://github.com/SuperManito/LinuxMirrors)。
