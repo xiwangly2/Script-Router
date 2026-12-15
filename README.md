@@ -104,7 +104,7 @@ curl -H "Authorization: Bearer <SHORT_TOKEN>" "https://k7s.top/api/links?limit=5
 域名上挂链。
 
 原理：构建时 `tools/build-assets.mjs`（零依赖）把 `index.html` +
-`scripts/*.sh|*.ps1` 生成 `dist/` 和 `src/generated-assets.ts`。
+主菜单 `scripts/main.bash` 和 `scripts/` 中的 .sh、.ps1 文件生成 `dist/` 和 `src/generated-assets.ts`。
 Workers 的 `wrangler.toml` 里 `[build] command = "npm run build"` +
 `[assets] directory = "./dist"` + `run_worker_first = true`；
 `[assets]` 绝不能指向 `"./"`，否则 Wrangler 会把整个仓库（含
@@ -126,48 +126,92 @@ assets 上传。Pages 的构建命令在 Dashboard 里填，不用写进
 
 ## 开始
 
-简短的一句话命令，如果系统上没有 bash 的话，可以使用 sh 或者 zsh 等等 shell 代替，使用 sh 执行可能有部分命令用不了
+快捷菜单需要 Bash。在 Bash 中运行
 ```bash
-bash <(curl k7s.top)
+bash <(curl -fsSL https://k7s.top)
 ```
 或者使用 wget ：
 ```bash
-bash <(wget -qO- k7s.top)
+bash <(wget -qO- https://k7s.top)
 ```
 
 对于 sudo 提升的权限
 ```bash
-sudo bash -c "$(curl -fsSL k7s.top)"
+curl -fsSL https://k7s.top -o main.sh && sudo bash main.sh
 ```
 
 更通用的方法
 ```bash
-curl -fsSL k7s.top -o main.sh
+curl -fsSL https://k7s.top -o main.sh
 chmod +x main.sh
 bash main.sh
 ```
+
+## 小内存云服务器（穷鬼玩法）
+
+从主菜单选 **0** 进入快捷菜单。选 **9** 检查并关闭 kdump 内存预留，选 **10** 管理 Swap。两项独立使用，默认确认后才修改。也可以单独下载，或在仓库里直接运行 `scripts/` 下的同名文件。
+
+### 9 · 关闭 kdump 预留
+
+```bash
+curl -fsSL https://k7s.top/kdump.sh -o kdump.sh && sudo bash kdump.sh --check
+sudo bash kdump.sh -y
+# 维护窗口手动重启后复查
+sudo bash kdump.sh --check
+```
+
+先看内核报告的实际预留量。若为 0，当前没有这部分内存可回收。[腾讯云社区示例](https://cloud.tencent.com/developer/article/2381722)中 4 GiB 的机器预留了 512 MiB，具体取决于内核参数和机器配置。
+
+脚本移除启动参数 `crashkernel=`，保留当前内核和服务状态，不卸载软件、不自动重启。**重启后将失去 kdump 内核崩溃转储能力。** 需要排查内核故障的机器请保留预留。操作前请确认有云控制台或救援入口。
+
+| 检测到的引导方式 | 处理范围 |
+|---|---|
+| GRUB / GRUB2（BIOS、UEFI） | 检查 `/etc/default/grub` 和 `grub.d/*.cfg` 中的静态参数，生成并检查新菜单，跳过 EFI 跳转文件 |
+| BLS + grubby（常见于 RHEL 系） | 用 `grubby` 更新所有已安装内核并回读参数 |
+| systemd-boot | 仅处理与本机 machine-id 匹配的 Type #1 Linux 条目和已有的 `/etc/kernel/cmdline` |
+| UKI、zipl、容器、WSL 或无法识别的布局 | 只提示，不写入引导配置 |
+
+更新失败会尝试还原。备份目录 `/var/tmp/script-router-kdump.*` 保留原路径结构。需要回退时，核对并恢复对应文件，再重启。若期间更新过内核，请用发行版工具重新生成启动项，避免覆盖新菜单。
+
+### 10 · 管理 Swap
+
+```bash
+curl -fsSL https://k7s.top/swap.sh -o swap.sh && bash swap.sh --check
+sudo bash swap.sh on 1G -y   # 立即启用并写入 fstab，也可指定 512M、2G 等
+sudo bash swap.sh off -y     # 仅停用并移除本脚本创建的文件
+```
+
+Swap 使用磁盘空间，频繁换页会拖慢系统。默认 1 GiB，创建后至少保留 256 MiB 磁盘空间。支持 ext2/3/4 和 XFS，依赖 Bash、常规 GNU 工具和 util-linux。
+
+Btrfs 需要 `btrfs filesystem mkswapfile` 和支持 swap 的卷布局。本脚本直接在根目录创建文件，[启用期间所在子卷无法创建快照](https://btrfs.readthedocs.io/en/latest/btrfs-man5.html#swapfile-support)，依赖根快照的机器请跳过。
+
+只管理 `/swapfile.script-router`，通过 UUID 和 `/etc/fstab` 标记核对归属，保留已有 swap 分区、文件和 zram。重复开启不会扩容，调整大小请先移除再创建。修改前会备份 `/etc/fstab`，移除时若内存不足会停止操作。
+
+Linux 回归测试可在允许用户命名空间的环境中运行 `bash tests/memory.sh`。测试使用临时 chroot 和模拟的引导、交换工具。
 
 ## 功能
 ```bash
 [root@localhost ~] bash <(curl -sL k7s.top)
 请输入选项：
--1. 执行快捷菜单(一些实用功能)
+0. 执行快捷菜单(一些实用功能)
 1. 执行arch.sh脚本(查看架构)
 2. 执行install.sh脚本(没写)
 3. 执行update.sh脚本(没写)
 4. 执行uninstall.sh脚本(没写)
 5. 一键换清华源setup_sources.sh(支持多种发行版)
--1
+0
 请输入选项：
 1. 一键关闭SELinux(redhat系Linux需要)
 2. 一键允许root用户连接ssh
 3. 一键设置vi-tiny可以使用插入(Debian最小化安装可能出现的问题)
+9. 关闭 kdump 内存预留（重启后生效）
+10. 管理 Swap 文件
 1
 /usr/sbin/setenforce: SELinux is disabled
 
 [root@localhost ~] bash <(curl -sSL k7s.top)
 请输入选项：
--1. 执行快捷菜单(一些实用功能)
+0. 执行快捷菜单(一些实用功能)
 1. 执行arch.sh脚本(查看架构)
 2. 执行install.sh脚本(没写)
 3. 执行update.sh脚本(没写)

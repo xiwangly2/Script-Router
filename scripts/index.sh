@@ -3,7 +3,7 @@
 # Check if curl or wget is installed on the system
 if command -v curl >/dev/null 2>&1; then
   # Use curl to fetch the script from the remote
-  download_command="curl -sSo"
+  download_command="curl -fsSLo"
 elif command -v wget >/dev/null 2>&1; then
   # Use wget to fetch the script from the remote
   download_command="wget -qO"
@@ -18,35 +18,15 @@ else
   exit 1
 fi
 
-# Determine the shell type
-case "$SHELL" in
-  */bash)
-    shell_name="main.bash"
-    ;;
-  */zsh)
-    shell_name="main.bash"
-    ;;
-  *)
-    echo "Unsupported shell. Please use bash or zsh."
-    exit 1
-    ;;
-esac
-
-# Download the script
-tmp_script=$(mktemp)
-if ! $download_command "$tmp_script" "http://k7s.top/scripts/$shell_name"; then
-  echo "Failed to download the script."
-  rm "$tmp_script"
+if ! command -v bash >/dev/null 2>&1; then
+  echo "Please install Bash to run the menu." >&2
   exit 1
 fi
 
-# Remove carriage return characters if any
-tr -d '\r' < "$tmp_script" > "$tmp_script.tmp" && mv "$tmp_script.tmp" "$tmp_script"
-# Make the script executable
-chmod +x "$tmp_script"
-
-# Execute the script with the appropriate shell
-"$SHELL" "$tmp_script"
-
-# Clean up the temporary script file
-rm "$tmp_script"
+tmp_dir=$(mktemp -d) || exit 1
+trap 'rm -f "$tmp_dir/raw" "$tmp_dir/menu"; rmdir "$tmp_dir"' 0
+if ! $download_command "$tmp_dir/raw" "https://k7s.top/main.bash"; then
+  echo "Failed to download the menu." >&2
+  exit 1
+fi
+tr -d '\r' < "$tmp_dir/raw" > "$tmp_dir/menu" && bash "$tmp_dir/menu"

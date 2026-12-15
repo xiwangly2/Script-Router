@@ -4,7 +4,7 @@ compatibility_date = "2026-11-21"
 compatibility_flags = ["nodejs_compat"]
 
 # 构建：先跑 npm run build（tools/build-assets.mjs），
-# 只把 index.html + scripts/*.sh|*.ps1 复制到 dist/，
+# 只把 index.html 和 scripts/ 下的主菜单、.sh、.ps1 文件复制到 dist/，
 # 再部署。没有这一步，dist/ 在 CI 里不存在，部署会失败。
 [build]
 command = "npm run build"

@@ -1,13 +1,13 @@
 #!/bin/bash
 
 # Here you may need to specify the URL again
-download_url="http://k7s.top/scripts/"
-# It is recommended to use the command 'bash <(curl -sSL k7s.top)' to execute directly.
+download_url="https://k7s.top/"
+# Run with bash <(curl -fsSL https://k7s.top)
 
 # Check if curl or wget is installed on the system
 if command -v curl >/dev/null 2>&1; then
   # Use curl to fetch the script from the remote
-  download_command="curl -sSo"
+  download_command="curl -fsSLo"
 elif command -v wget >/dev/null 2>&1; then
   # Use wget to fetch the script from the remote
   download_command="wget -qO"
@@ -22,16 +22,16 @@ else
   exit 1
 fi
 
-function execute_script() {
-  local script_name=$1
-  # Download the script from the remote and execute it
-  tmp_script=$(mktemp)
-  $download_command "$tmp_script" "${download_url}$script_name"
-  tr -d '\r' < "$tmp_script" > "$tmp_script.tmp" && mv "$tmp_script.tmp" "$tmp_script"
-  chmod +x "$tmp_script"
-  "$tmp_script"
-  rm "$tmp_script" # Remove the temporary script file
-}
+function execute_script() (
+  local script_name=$1 tmp_dir
+  tmp_dir=$(mktemp -d) || exit 1
+  trap 'rm -f "$tmp_dir/raw" "$tmp_dir/script"; rmdir "$tmp_dir"' EXIT
+  if ! $download_command "$tmp_dir/raw" "${download_url}$script_name"; then
+    echo "Failed to download $script_name." >&2
+    exit 1
+  fi
+  tr -d '\r' < "$tmp_dir/raw" > "$tmp_dir/script" && bash "$tmp_dir/script"
+)
 
 function show_main_menu() {
   echo "Please enter your choice:"
@@ -55,6 +55,8 @@ function show_shortcut_menu() {
   echo "[6] One-click install Docker (using the official one-click script)"
   echo "[7] One-click configure Docker buildx (using the tonistiigi/binfmt image)"
   echo "[8] One-click build and install yay (An AUR Helper Written in Go, ArchLinux)"
+  echo "[9] 关闭 kdump 内存预留（穷鬼玩法，重启后生效）"
+  echo "[10] 管理 Swap 文件（查看 / 开启 / 移除）"
 }
 
 function execute_shortcut_menu() {
@@ -125,6 +127,8 @@ function execute_shortcut_menu() {
       fi
       pacman -S --needed git base-devel && git clone https://aur.archlinux.org/yay.git && cd yay && makepkg -si
       ;;
+    9)  execute_script "kdump.sh" ;;
+    10) execute_script "swap.sh" ;;
     *)
       echo "Invalid shortcut menu option"
       exit 1

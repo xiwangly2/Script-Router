@@ -3,7 +3,7 @@
  *
  * 根路径，不占 /s/ 前缀：k7s.top/aB3x
  * 能走根路径，是因为脚本和短码的格式天然不撞：
- *  - 脚本永远带后缀：/arch.sh、/index.ps1（router.ts 只认 .sh / .ps1）
+ *  - 脚本永远带后缀：/arch.sh、/index.ps1、/main.bash
  *  - 短码永远不带点：单段、3~32 位 [A-Za-z0-9_-]，默认随机 4 位
  * 所以先看“有没有点”：有点的走脚本路由，没点的、不是保留词的，
  * 就当短码查；查不到返回 404，不回 index.html（印在广告上的错链
@@ -29,7 +29,7 @@ const CODE_RE = /^[A-Za-z0-9_-]{3,32}$/;
 // scripts/ 下的文件名（不带后缀）+ 路由保留词
 const RESERVED = new Set([
   "arch", "frpc", "frps", "frps-oidc", "frps-unified", "index",
-  "init-once", "install", "k8s", "main", "setup_sources", "uninstall", "update",
+  "init-once", "install", "k8s", "kdump", "main", "setup_sources", "swap", "uninstall", "update",
   "api", "s", "admin", "new", "links", "short", "go", "login", "static",
   "assets", "favicon", "robots", "health", "well-known",
 ]);

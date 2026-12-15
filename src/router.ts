@@ -40,7 +40,7 @@ function isSafeName(name: string, ext: ".sh" | ".ps1"): boolean {
   if (!name || name.includes("/") || name.includes("\\") || name.includes("..")) return false;
   if (name.startsWith(".")) return false;
   if (!/^[A-Za-z0-9._-]+$/.test(name)) return false;
-  return name.endsWith(ext);
+  return name.endsWith(ext) || (ext === ".sh" && name === "main.bash");
 }
 
 export async function handleRequest(request: Request, getContent: GetContent): Promise<Response> {
